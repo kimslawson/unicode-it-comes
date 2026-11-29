@@ -254,6 +254,15 @@
   // slice does about 8 ms of layout, so the page never stutters.
   const measured = new WeakSet();
   let todo = null, working = false;                     // todo: set once streaming ends
+  // Measuring waits while the reader is scrolling: in Safari it would compete for the
+  // main thread and its scroll corrections would fight the scroll. Rendering blocks
+  // near the viewport doesn't wait.
+  let lastScroll = 0;
+  addEventListener('scroll', () => { lastScroll = performance.now(); }, { passive: true });
+  const scrollQuiet = () => new Promise(res => (function check() {
+    const wait = lastScroll + 400 - performance.now();
+    if (wait <= 0 || warmQueue.size) res(); else setTimeout(check, wait);
+  })());
   function nearest() {
     let best = null, dist = Infinity;
     for (const b of warmQueue) {
@@ -267,6 +276,7 @@
     working = true;
     const t0 = performance.now();
     while (warmQueue.size || todo?.length) {
+      if (!warmQueue.size) await scrollQuiet();
       await new Promise(idle);
       const batch = [], t = performance.now();
       if (todo?.length) stats.measuring = true;
@@ -281,7 +291,8 @@
             b.classList.add('measure'); batch.push(b); measured.add(b);
           }
           void book.offsetHeight;                      // do the layout now, and time it
-        } while ((warmQueue.size || todo?.length) && performance.now() - t < 8);
+        } while ((warmQueue.size || (todo?.length && performance.now() - lastScroll > 400))
+                 && performance.now() - t < 8);
       });
       const ms = performance.now() - t;
       stats.batches++; stats.blocks += batch.length;
