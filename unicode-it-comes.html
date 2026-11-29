@@ -5,10 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Unicode, It Comes</title>
 <meta name="description" content="The Unicode Standard, Version 18.0, slowly consumed by combining marks. A NaNoNaNoGenMo 2026 entry.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Victor+Mono:ital,wght@0,400;0,700;1,400&display=swap">
+<link rel="preload" href="fonts/NotoSansMono-400.woff2" as="font" type="font/woff2" crossorigin>
 <style>
+  /* Noto Sans Mono, subset and self-hosted (see fonts/README.md). It has every combining
+     mark, so stacked letters never fall back to another font, which is what made layout slow. */
+  @font-face { font-family: "It Comes Mono"; src: url(fonts/NotoSansMono-400.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+  @font-face { font-family: "It Comes Mono"; src: url(fonts/NotoSansMono-700.woff2) format("woff2"); font-weight: 700; font-display: swap; }
   /* Solarized, like the zalgo 404 pages */
   :root {
     --bg: #fdf6e3; --fg: #586e75; --head: #073642; --muted: #93a1a1; --accent: #d33682; --rule: #eee8d5;
@@ -19,25 +21,65 @@
   }
   html { background: var(--bg); }
   body {
-    margin: 0 auto; max-width: 90ch; padding: 2rem 1rem 50vh;
+    margin: 0 auto; max-width: 56rem; padding: 2rem 1rem 50vh;   /* 56rem ≈ 90 columns */
     background: var(--bg); color: var(--fg);
-    font: 16px/1.8 "Victor Mono", Menlo, "SF Mono", "DejaVu Sans Mono", monospace;
+    font: 16px/1.8 "It Comes Mono", "Courier New", Menlo, monospace;
   }
   header { margin-bottom: 3rem; }
   header h1 { font-size: 1.6rem; color: var(--head); margin: 0 0 .5rem; line-height: 2; }
   header p { margin: .25rem 0; }
   #status { color: var(--muted); font-style: italic; min-height: 1.8em; }
-  nav { margin: 1.5rem 0; columns: 2 24ch; font-size: .9rem; }
-  nav a { display: block; color: var(--fg); text-decoration: none; break-inside: avoid; }
-  nav a:hover { color: var(--accent); }
+  #toc { margin: 1.5rem 0; columns: 2 24ch; font-size: .9rem; }
+  #toc a { display: block; color: var(--fg); text-decoration: none; break-inside: avoid; }
+  #toc a:hover { color: var(--accent); }
+
+  /* Floating navigation: in the right margin on wide screens, a bar at the bottom on
+     narrow ones. */
+  #float {
+    position: fixed; z-index: 1; display: none;
+    font-size: .72rem; line-height: 1.5; letter-spacing: .06em; text-transform: uppercase;
+    background: var(--bg); color: var(--muted);
+  }
+  #float.ready { display: flex; }
+  #float a { color: var(--fg); text-decoration: none; }
+  #float a:hover { color: var(--accent); }
+  #float a[aria-disabled="true"] { color: var(--muted); opacity: .4; pointer-events: none; }
+  #float .here { color: var(--head); text-transform: none; letter-spacing: 0; font-size: .8rem; }
+  #float .here span { display: block; }
+  #float .here .sec { color: var(--fg); }
+  /* rem, not ch: ch would be measured in the nav's own small font. */
+  @media (min-width: 1300px) {
+    #float {
+      flex-direction: column; gap: .55rem;
+      top: 50%; transform: translateY(-50%);
+      left: calc(50% + 28rem + 2rem); width: calc(50% - 28rem - 3.5rem); max-width: 20rem;
+      padding: .75rem 0;
+    }
+    #float .here { padding: .5rem 0; border-block: 1px solid var(--rule); }
+  }
+  @media (max-width: 1299.98px) {
+    #float {
+      left: 0; right: 0; bottom: 0; padding: .5rem 1rem;
+      flex-wrap: wrap; justify-content: center; gap: .25rem 1.1rem;
+      border-top: 1px solid var(--rule);
+    }
+    #float .here { order: -1; flex-basis: 100%; text-align: center; white-space: nowrap;
+                   overflow: hidden; text-overflow: ellipsis; }
+    #float .here span { display: inline; }
+    #float .here .sec::before { content: " · "; }
+  }
   a { color: var(--accent); }
 
-  /* The book. Each line of the Markdown becomes one element. content-visibility lets
-     the browser skip layout and painting of everything off screen, which is what keeps
-     millions of stacked combining marks from freezing the page. */
-  #book > * {
-    content-visibility: auto;
-    contain-intrinsic-size: auto 5em;
+  /* The book, in blocks of 50 lines. content-visibility lets the browser skip layout
+     and painting of blocks far off screen, which is what keeps millions of stacked
+     combining marks from freezing the page. Blocks near the viewport (.warm) and blocks
+     being measured in the background (.measure) are always laid out, so scrolling
+     doesn't show blank space. */
+  /* flow-root keeps the lines' margins inside the block in every state, so the height
+     the browser remembers while measuring is the height it uses while skipping. */
+  .blk { display: flow-root; content-visibility: auto; contain-intrinsic-size: auto 3000px; }
+  .blk.warm, .blk.measure { content-visibility: visible; }
+  .blk > * {
     overflow: visible;
     white-space: pre-wrap;          /* keep the indentation of code samples */
     overflow-wrap: anywhere;        /* long code lines wrap instead of scrolling sideways */
@@ -61,14 +103,87 @@
   <nav id="toc" aria-label="Chapters"></nav>
 </header>
 <main id="book"></main>
+<nav id="float" aria-label="Book navigation">
+  <a id="nav-top" href="#">Top</a>
+  <a id="nav-prev-ch" href="#">Previous chapter</a>
+  <a id="nav-prev-sec" href="#">Previous section</a>
+  <div class="here" aria-live="polite"><span class="ch"></span><span class="sec"></span></div>
+  <a id="nav-next-sec" href="#">Next section</a>
+  <a id="nav-next-ch" href="#">Next chapter</a>
+</nav>
 <script>
 (async () => {
   const SRC = 'unicode-it-comes.md';
+  const LINES_PER_BLOCK = 50;
   const book = document.getElementById('book');
   const toc = document.getElementById('toc');
   const status = document.getElementById('status');
-  const MARKS = /[̀-ͯ]/g;
-  let chapter = 0, lines = 0, frag = document.createDocumentFragment();
+  const MARKS = /[\u0300-\u036f]/g;
+  const DEBUG = /[?&]debug\b/.test(location.search);
+  let chapter = 0, lines = 0, blk = null, inBlk = 0, frag = document.createDocumentFragment();
+  const blocks = [];        // every .blk, in order
+  const heads = [];         // every heading: { el, level, text, block }
+  const usedIds = new Set();
+
+  // The line at the top of the screen, and a way to keep it exactly where it is while
+  // something above it changes height. Safari has no scroll anchoring of its own, so
+  // without this the text jumps whenever a block above the viewport is laid out.
+  function anchor() {
+    let el = document.elementFromPoint(book.getBoundingClientRect().left + 8, 8);
+    while (el && !el.parentElement?.classList.contains('blk')) el = el.parentElement;
+    return el;
+  }
+  function keepPlace(change) {
+    const a = anchor(), before = a && a.getBoundingClientRect().top;
+    change();
+    if (a) {                                     // reading the rect does the layout now
+      const shift = a.getBoundingClientRect().top - before;
+      if (shift) window.scrollBy(0, shift);      // same frame: nothing is painted in between
+    }
+  }
+
+  // Keep the blocks within about two screens of the viewport fully rendered.
+  // Rendering around the viewport. Blocks within half a screen of it render at once;
+  // the rest of a two-screen band is queued and rendered nearest-first in idle time, so
+  // landing somewhere new (a scrollbar drag, a chapter link) never means laying out
+  // five screens of the heaviest text in one go.
+  const warmQueue = new Set();
+  const near = new IntersectionObserver(entries => {
+    const now = [];
+    for (const e of entries) {
+      const b = e.target, r = e.boundingClientRect;
+      if (!e.isIntersecting) { warmQueue.delete(b); if (b.classList.contains('warm')) now.push(() => b.classList.remove('warm')); }
+      else if (r.bottom > -innerHeight / 2 && r.top < innerHeight * 1.5) now.push(() => b.classList.add('warm'));
+      else warmQueue.add(b);
+    }
+    if (now.length) keepPlace(() => now.forEach(f => f()));
+    if (warmQueue.size) runWorker();
+  }, { rootMargin: '200% 0px' });
+
+  // Placeholder heights. Until a block has been laid out, the browser uses this
+  // estimate (rows = letters without their marks / columns, times the line height),
+  // so arriving in an unmeasured part of the book barely moves anything.
+  const COLS = Math.max(20, Math.floor(book.clientWidth / (0.6 * 16)));   // monospace: 0.6em
+  const EST = { p: [1, 28.8, 14.4], h1: [1.5, 38.4, 105], h2: [1.2, 30.7, 56], h3: [1, 25.6, 44] };
+  function estimate(tag, text) {
+    const [scale, lh, extra] = EST[tag];
+    const letters = text.length - (text.match(MARKS)?.length || 0);
+    return Math.max(1, Math.ceil(letters * scale / COLS)) * lh + extra;
+  }
+  function closeBlock() {
+    if (blk) blk.style.containIntrinsicSize = 'auto ' + Math.round(blk.est) + 'px';
+  }
+
+  function newBlock() {
+    closeBlock();
+    blk = document.createElement('div');
+    blk.est = 0;
+    blk.className = 'blk';
+    blocks.push(blk);
+    frag.appendChild(blk);
+    near.observe(blk);
+    inBlk = 0;
+  }
 
   // The book's Markdown is simple: "# ", "## " and "### " lines are headings, and every
   // other line is one paragraph. No Markdown library: the spec's code samples are full
@@ -78,28 +193,184 @@
     const m = /^(#{1,3}) (.*)$/.exec(line);
     let el;
     if (m) {
-      el = document.createElement('h' + m[1].length);
+      const level = m[1].length;
+      el = document.createElement('h' + level);
       el.textContent = m[2];
-      if (m[1].length === 1) {
-        // Chapter headings are corrupted too; strip the marks to read the number.
-        const clean = m[2].replace(MARKS, '');
-        const n = /^Chapter (\d+)/.exec(clean);
-        if (n) {
-          chapter = +n[1];
-          el.id = 'chapter-' + chapter;
-          const a = document.createElement('a');
-          a.href = '#' + el.id;
-          a.textContent = clean;
-          toc.appendChild(a);
-        }
+      // Headings are corrupted too; strip the marks to read them.
+      const clean = m[2].replace(MARKS, '');
+      const n = level === 1 && /^Chapter (\d+)/.exec(clean);
+      if (n) {
+        chapter = +n[1];
+        el.id = 'chapter-' + chapter;
+        const a = document.createElement('a');
+        a.href = '#' + el.id;
+        a.textContent = clean;
+        toc.appendChild(a);
+        newBlock();                         // each chapter starts a new block
+      } else {
+        const num = /^\d+(\.\d+)+/.exec(clean);
+        let id = num ? 'section-' + num[0] : 'heading-' + (heads.length + 1);
+        while (usedIds.has(id)) id += '-';
+        el.id = id;
       }
+      usedIds.add(el.id);
+      if (!blk || inBlk >= LINES_PER_BLOCK) newBlock();
+      heads.push({ el, level, text: clean, block: blocks.length - 1, chapter: n ? chapter : 0 });
     } else {
       el = document.createElement('p');
       el.textContent = line;   // textContent, never innerHTML: nothing in the text is markup
     }
-    frag.appendChild(el);
+    if (!blk || inBlk >= LINES_PER_BLOCK) newBlock();
+    blk.appendChild(el);
+    blk.est += estimate(el.localName, line);
+    inBlk++;
     lines++;
   }
+
+  // Background measuring. Each block starts with an estimated height. In idle time,
+  // lay out a few blocks for one frame so the browser records their real heights
+  // (contain-intrinsic-size: auto remembers them), then let it skip them again. The
+  // scrollbar and chapter links become exact, and nothing jumps later. Each idle slice
+  // does about 8 ms of layout, so the page never stutters.
+  const idle = window.requestIdleCallback
+    ? cb => requestIdleCallback(cb, { timeout: 1000 })
+    : cb => setTimeout(cb, 50);                        // Safari has no requestIdleCallback
+  const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const stats = { batches: 0, blocks: 0, layoutMs: 0, maxMs: 0, elapsedMs: 0, done: false,
+                  measuring: false, longTasks: 0, longestTask: 0 };
+  window.__measureStats = stats;
+  if (DEBUG && PerformanceObserver.supportedEntryTypes?.includes('longtask'))
+    new PerformanceObserver(list => {                  // main-thread stalls over 50 ms
+      if (!stats.measuring) return;
+      for (const e of list.getEntries()) {
+        stats.longTasks++; stats.longestTask = Math.max(stats.longestTask, e.duration);
+      }
+    }).observe({ type: 'longtask' });
+
+  // One idle-time worker does two jobs, in this order: render queued blocks near the
+  // viewport (nearest first), then measure the rest of the book. Measuring means laying
+  // a block out for one frame so the browser records its real height (contain-
+  // intrinsic-size: auto remembers it), then letting it skip the block again. Each idle
+  // slice does about 8 ms of layout, so the page never stutters.
+  const measured = new WeakSet();
+  let todo = null, working = false;                     // todo: set once streaming ends
+  function nearest() {
+    let best = null, dist = Infinity;
+    for (const b of warmQueue) {
+      const r = b.getBoundingClientRect(), d = Math.abs((r.top + r.bottom - innerHeight) / 2);
+      if (d < dist) { dist = d; best = b; }
+    }
+    return best;
+  }
+  async function runWorker() {
+    if (working) return;
+    working = true;
+    const t0 = performance.now();
+    while (warmQueue.size || todo?.length) {
+      await new Promise(idle);
+      const batch = [], t = performance.now();
+      if (todo?.length) stats.measuring = true;
+      keepPlace(() => {
+        do {
+          if (warmQueue.size) {
+            const b = nearest();
+            warmQueue.delete(b); b.classList.add('warm'); measured.add(b);
+          } else {
+            const b = todo.shift();
+            if (measured.has(b) || b.classList.contains('warm')) { measured.add(b); continue; }
+            b.classList.add('measure'); batch.push(b); measured.add(b);
+          }
+          void book.offsetHeight;                      // do the layout now, and time it
+        } while ((warmQueue.size || todo?.length) && performance.now() - t < 8);
+      });
+      const ms = performance.now() - t;
+      stats.batches++; stats.blocks += batch.length;
+      stats.layoutMs += ms; stats.maxMs = Math.max(stats.maxMs, ms);
+      if (batch.length) {
+        await frame();                                 // let the browser record the sizes
+        keepPlace(() => { for (const b of batch) b.classList.remove('measure'); });
+      }
+    }
+    working = false;
+    if (todo && !todo.length && !stats.done) {
+      stats.elapsedMs += performance.now() - t0;
+      stats.measuring = false;
+      stats.done = true;
+      if (DEBUG) status.textContent += ` Measured ${stats.blocks} blocks in ${stats.batches} slices:`
+        + ` ${stats.layoutMs.toFixed(0)} ms of layout, longest slice ${stats.maxMs.toFixed(1)} ms.`;
+    }
+  }
+  function measureAll() {
+    // Forward from the reader's position, then backward toward the top.
+    const start = Math.max(0, blocks.findIndex(b => b.classList.contains('warm')));
+    todo = [...blocks.slice(start), ...blocks.slice(0, start).reverse()];
+    runWorker();
+  }
+
+
+  // Floating navigation. "Where am I" = the last heading above a line 30% down the
+  // screen. Blocks are always laid out as boxes, so finding the block there is a cheap
+  // binary search; only headings inside that (rendered) block need measuring.
+  const float = document.getElementById('float');
+  const nav = id => document.getElementById(id);
+  const here = float.querySelector('.here');
+  function blockAt(y) {
+    let lo = 0, hi = blocks.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (blocks[mid].getBoundingClientRect().top <= y) lo = mid; else hi = mid - 1;
+    }
+    return lo;
+  }
+  function currentIndex() {                            // index into heads, or -1
+    if (!heads.length) return -1;
+    const y = innerHeight * 0.3, b = blockAt(y);
+    let lo = 0, hi = heads.length - 1, i = -1;
+    while (lo <= hi) {                                 // last heading in a block before b
+      const mid = (lo + hi) >> 1;
+      if (heads[mid].block < b) { i = mid; lo = mid + 1; } else hi = mid - 1;
+    }
+    for (let j = i + 1; j < heads.length && heads[j].block === b; j++)
+      if (heads[j].el.getBoundingClientRect().top <= y) i = j; else break;
+    return i;
+  }
+  function setLink(id, h) {
+    const a = nav(id);
+    if (h) { a.href = '#' + h.el.id; a.title = h.text; a.removeAttribute('aria-disabled'); a.tabIndex = 0; }
+    else { a.removeAttribute('href'); a.removeAttribute('title'); a.setAttribute('aria-disabled', 'true'); a.tabIndex = -1; }
+  }
+  function updateNav() {
+    const i = currentIndex();
+    let ch = -1;                                       // current chapter heading
+    for (let j = i; j >= 0; j--) if (heads[j].chapter) { ch = j; break; }
+    const cur = heads[i];
+    here.querySelector('.ch').textContent = ch >= 0 ? heads[ch].text : 'Unicode, It Comes';
+    here.querySelector('.sec').textContent = cur && cur.level > 1 ? cur.text : '';
+    const isSec = h => h.level > 1;
+    let prevSec = null, nextSec = null, prevCh = null, nextCh = null;
+    for (let j = i - 1; j >= 0; j--) if (isSec(heads[j])) { prevSec = heads[j]; break; }
+    for (let j = i + 1; j < heads.length; j++) if (isSec(heads[j])) { nextSec = heads[j]; break; }
+    for (let j = ch - 1; j >= 0; j--) if (heads[j].chapter) { prevCh = heads[j]; break; }
+    for (let j = Math.max(i, ch) + 1; j < heads.length; j++) if (heads[j].chapter) { nextCh = heads[j]; break; }
+    setLink('nav-prev-sec', prevSec); setLink('nav-next-sec', nextSec);
+    setLink('nav-prev-ch', prevCh); setLink('nav-next-ch', nextCh);
+    nav('nav-top').href = '#';
+  }
+  let navQueued = false;
+  addEventListener('scroll', () => {
+    if (navQueued) return;
+    navQueued = true;
+    requestAnimationFrame(() => { navQueued = false; updateNav(); });
+  }, { passive: true });
+  float.addEventListener('click', e => {
+    const a = e.target.closest('a[href]');
+    if (!a) return;
+    e.preventDefault();
+    const id = a.getAttribute('href').slice(1);
+    if (id) document.getElementById(id).scrollIntoView();
+    else scrollTo(0, 0);
+    history.replaceState(null, '', id ? '#' + id : location.pathname + location.search);
+  });
 
   try {
     const res = await fetch(SRC);
@@ -114,11 +385,15 @@
       for (const l of parts) addLine(l);
       book.appendChild(frag);             // one DOM insertion per network chunk
       status.textContent = 'Summoning… chapter ' + chapter + ' of 24';
+      if (!float.classList.contains('ready')) { float.classList.add('ready'); updateNav(); }
     }
     addLine(rest);
+    closeBlock();
     book.appendChild(frag);
     status.textContent = '24 chapters, ' + lines.toLocaleString() + ' lines. It has come.';
     if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+    updateNav();
+    if (!/[?&]nomeasure\b/.test(location.search)) measureAll();   // ?nomeasure: for testing
   } catch (err) {
     status.textContent = 'Failed to summon the book (' + err.message + '). ';
     const a = document.createElement('a');
