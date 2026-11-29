@@ -118,19 +118,19 @@ corruption.
 | [`zalgo.py`](zalgo.py)                         | 255     | The original. Every tag becomes a space, so the pages’ CSS and JavaScript get zalgo’d too. |
 | [`zalgo-golfed.py`](zalgo-golfed.py)           | 189     | Same output, golfed.                                                                       |
 | [`zalgo-text.py`](zalgo-text.py)               | 255     | Only the spec’s text, with paragraph breaks.                                               |
-| [`zalgo-text-golfed.py`](zalgo-text-golfed.py) | 239     | The same, golfed. Code samples keep their indentation.                                     |
-| [`zalgo.sh`](zalgo.sh)                         | 177     | The same text again, in Perl, with a fixed `ord % 8` marks per character.           |
-| **[`zalgoplusplus.sh`](zalgoplusplus.sh)**     | **256** | **The final #NNNGM entry.**                                                                |
+| [`zalgo-text-golfed.py`](zalgo-text-golfed.py) | 239     | The same, golfed. Code samples remain indented.                                            |
+| [`zalgo.sh`](zalgo.sh)                         | 177     | Now in Perl, but with a fixed `ord % 8` marks per character.                               |
+| **[`zalgoplusplus.sh`](zalgoplusplus.sh)**     | **256** | **The final #NNNGM entry. In Perl, with all the bells and whistles.**                                                                |
 
 ## A note on fonts
 
 Most terminal and editor fonts include only a few of the 112 combining
-marks. When a letter carries marks its font doesn’t have, the system
-draws the letter and its marks in a fallback font, so the letterforms
+marks. When a letter gets marked up but its font doesn't have said marks, 
+it and its marks get drawn in a fallback font, so the letterforms
 and spacing change from one character to the next. Fonts that cover the
 whole block, like Menlo, SF Mono, DejaVu Sans Mono, Victor, or Iosevka, 
 give a steadier texture. That said, even if you don't use a font with
-full coverage, he uneven text and font fallbacks are fitting side 
+full coverage, the uneven texture and font fallbacks are fitting side 
 effects for a book about Unicode. 
 
 ## A note on markdown viewers and renderers
