@@ -1,5 +1,3 @@
 exclude:
   - "*.af"
   - "*.pdf"
-require_front_matter:
-  enabled: true

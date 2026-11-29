@@ -1,14 +1,16 @@
 ---
 ---
 
-/* Load Victor Mono from Google Fonts for visitors who don't have it installed.
-   A CSS @import has to come before any other rule, so it goes above the theme. */
-@import url('https://fonts.googleapis.com/css2?family=Victor+Mono:ital,wght@0,400;0,700;1,400&display=swap');
-
 @import "{{ site.theme }}";
 
+/* The reader's font: Noto Sans Mono, subset and self-hosted (see fonts/README.md). It has
+   every combining mark, so zalgo'd letters don't fall back to other fonts. This file is
+   served from assets/css/, so the fonts are two levels up. */
+@font-face { font-family: "It Comes Mono"; src: url("../../fonts/NotoSansMono-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "It Comes Mono"; src: url("../../fonts/NotoSansMono-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+
 .markdown-body {
-  font-family: "Victor Mono", "DejaVu Sans Mono", "Menlo", "SF Mono", monospace;
+  font-family: "It Comes Mono", "Courier New", Menlo, monospace;
   line-height: 2.2; /* Extra vertical room so tall Zalgo stacks don't overlap */
   overflow-x: visible;
 }
