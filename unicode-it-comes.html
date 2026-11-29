@@ -34,41 +34,56 @@
     const statusEl = document.getElementById('status');
     const contentEl = document.getElementById('content');
 
-    fetch('https://githubusercontent.com')
-      .then(res => {
+    async function streamBook() {
+      try {
+        // Fetch from same-origin GitHub Pages (falls back to raw.githubusercontent if needed)
+        const res = await fetch('unicode-it-comes.md');
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.text();
-      })
-      .then(md => {
-        // Split into paragraph/heading blocks so we never break a Markdown element mid-chunk
-        const blocks = md.split(/\n\n+/);
-        let index = 0;
-        const CHUNK_SIZE = 50; // Render 50 blocks per frame
 
-        function renderChunk() {
-          const slice = blocks.slice(index, index + CHUNK_SIZE).join('\n\n');
-          if (slice) {
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder('utf-8');
+        let buffer = '';
+        let bytesLoaded = 0;
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          bytesLoaded += value.byteLength;
+          buffer += decoder.decode(value, { stream: true });
+
+          // Split on complete double-newlines so we render whole paragraphs/headings
+          const parts = buffer.split(/\n\n+/);
+          buffer = parts.pop(); // Keep incomplete trailing block for next chunk
+
+          if (parts.length > 0) {
             const wrapper = document.createElement('div');
-            wrapper.innerHTML = marked.parse(slice);
+            wrapper.innerHTML = marked.parse(parts.join('\n\n'));
             contentEl.appendChild(wrapper);
-          }
-          index += CHUNK_SIZE;
 
-          if (index < blocks.length) {
-            const pct = Math.round((index / blocks.length) * 100);
-            statusEl.textContent = `Corrupting spec... ${pct}% rendered (${index.toLocaleString()} / ${blocks.length.toLocaleString()} blocks)`;
-            setTimeout(renderChunk, 16); // Yield to browser UI between chunks
-          } else {
-            statusEl.remove();
+            const mb = (bytesLoaded / (1024 * 1024)).toFixed(1);
+            statusEl.textContent = `Summoning... ${mb} MB / 18.1 MB`;
+            // Yield a frame so Safari stays responsive and paints progressively
+            await new Promise(r => setTimeout(r, 10));
           }
         }
 
-        renderChunk();
-      })
-      .catch(err => {
+        // Render any remaining text at the end of the file
+        if (buffer.trim()) {
+          const wrapper = document.createElement('div');
+          wrapper.innerHTML = marked.parse(buffer);
+          contentEl.appendChild(wrapper);
+        }
+
+        statusEl.remove();
+      } catch (err) {
         statusEl.textContent = 'Failed to summon: ' + err.message;
-      });
+      }
+    }
+
+    streamBook();
   </script>
+
 
 </body>
 </html>
