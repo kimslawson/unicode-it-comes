@@ -1,0 +1,24 @@
+---
+---
+
+@import "{{ site.theme }}";
+
+/* Load Victor Mono from Google Fonts for visitors who don't have it installed */
+@import url('https://googleapis.com');
+
+.markdown-body {
+  font-family: "Victor Mono", "DejaVu Sans Mono", "Menlo", "SF Mono", monospace;
+  line-height: 2.2; /* Extra vertical room so tall Zalgo stacks don't overlap */
+  overflow-x: visible;
+}
+
+/* Prevent headings and code blocks from clipping overflowing diacritics */
+.markdown-body h1,
+.markdown-body h2,
+.markdown-body h3,
+.markdown-body p,
+.markdown-body pre,
+.markdown-body code {
+  overflow: visible !important;
+  line-height: 2.2;
+}
