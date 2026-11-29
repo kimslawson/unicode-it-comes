@@ -82,6 +82,10 @@ are left uncorrupted so they still render.
 - [`unicode-18-it-comes.pdf`](unicode-18-it-comes.pdf): The book cover.
 - [`unicode-18-it-comes.af`](unicode-18-it-comes.af): its Affinity source.
 
+If you prefer, you may [Read it in your browser](https://kimslawson.github.io/unicode-it-comes/unicode-it-comes.html). 
+That HTML page loads the markdown and renders chunks at a time so as not 
+to block initial page load and scrolling.
+
 ## How it works
 
 Read right to left, more or less:
