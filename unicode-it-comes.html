@@ -31,15 +31,44 @@
   <main id="content"></main>
 
   <script>
+    const statusEl = document.getElementById('status');
+    const contentEl = document.getElementById('content');
+
     fetch('https://githubusercontent.com')
-      .then(res => res.text())
+      .then(res => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.text();
+      })
       .then(md => {
-        document.getElementById('status').remove();
-        document.getElementById('content').innerHTML = marked.parse(md);
+        // Split into paragraph/heading blocks so we never break a Markdown element mid-chunk
+        const blocks = md.split(/\n\n+/);
+        let index = 0;
+        const CHUNK_SIZE = 50; // Render 50 blocks per frame
+
+        function renderChunk() {
+          const slice = blocks.slice(index, index + CHUNK_SIZE).join('\n\n');
+          if (slice) {
+            const wrapper = document.createElement('div');
+            wrapper.innerHTML = marked.parse(slice);
+            contentEl.appendChild(wrapper);
+          }
+          index += CHUNK_SIZE;
+
+          if (index < blocks.length) {
+            const pct = Math.round((index / blocks.length) * 100);
+            statusEl.textContent = `Corrupting spec... ${pct}% rendered (${index.toLocaleString()} / ${blocks.length.toLocaleString()} blocks)`;
+            setTimeout(renderChunk, 16); // Yield to browser UI between chunks
+          } else {
+            statusEl.remove();
+          }
+        }
+
+        renderChunk();
       })
       .catch(err => {
-        document.getElementById('status').textContent = 'Failed to load: ' + err;
+        statusEl.textContent = 'Failed to summon: ' + err.message;
       });
   </script>
+
 </body>
 </html>
