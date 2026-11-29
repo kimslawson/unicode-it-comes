@@ -1,3 +1,8 @@
 exclude:
   - "*.af"
   - "*.pdf"
+# Keep Jekyll's hands off unicode-it-comes.md. GitHub Pages' jekyll-optional-front-matter
+# plugin otherwise renders every .md file, front matter or not: the novel's zalgo'd "{{"
+# breaks Liquid, and the reader page needs the raw .md, not a rendered .html. With this on,
+# only files with front matter are rendered (the README index page still works).
+require_front_matter: true
