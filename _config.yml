@@ -1,5 +1,4 @@
-defaults:
-  - scope:
-      path: "unicode-it-comes.md"
-    values:
-      render_with_liquid: false
+exclude:
+  - unicode-it-comes.md
+  - "*.af"
+  - "*.pdf"
