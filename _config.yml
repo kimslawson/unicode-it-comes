@@ -1,4 +1,5 @@
 exclude:
-  - unicode-it-comes.md
   - "*.af"
   - "*.pdf"
+require_front_matter:
+  enabled: true
