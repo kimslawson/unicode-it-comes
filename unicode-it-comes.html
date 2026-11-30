@@ -412,10 +412,22 @@
     if (!a) return;
     e.preventDefault();
     const id = a.getAttribute('href').slice(1);
-    if (id) document.getElementById(id).scrollIntoView();
-    else scrollTo(0, 0);
+    glide(id ? document.getElementById(id) : null);
     history.replaceState(null, '', id ? '#' + id : location.pathname + location.search);
   });
+
+  // Smooth scrolling for nav clicks. Gliding the whole way through hundreds of
+  // thousands of pixels would render every block it passes, so for long trips it
+  // jumps instantly to a screen and a half from the target, then glides the rest.
+  // Readers who ask their system for reduced motion get the instant jump.
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  function glide(el) {
+    const targetY = () => el ? el.getBoundingClientRect().top + scrollY : 0;
+    if (reduceMotion.matches) { scrollTo(0, targetY()); return; }
+    const runUp = innerHeight * 1.5, dist = targetY() - scrollY;
+    if (Math.abs(dist) > runUp) scrollTo(0, targetY() - Math.sign(dist) * runUp);
+    requestAnimationFrame(() => scrollTo({ top: targetY(), behavior: 'smooth' }));
+  }
 
   try {
     const res = await fetch(SRC);
