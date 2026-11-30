@@ -84,7 +84,9 @@ are left uncorrupted so they still render.
 
 If you prefer, you may [read it in your browser](https://kimslawson.github.io/unicode-it-comes/unicode-it-comes.html). 
 That HTML page loads the markdown and renders chunks at a time so as not 
-to block initial page load and scrolling.
+to block initial page load and scrolling. Be patient as the setup phase
+can take a moment while the browser constructs a large scrolling region
+to contain the whole book.
 
 ## How it works
 
