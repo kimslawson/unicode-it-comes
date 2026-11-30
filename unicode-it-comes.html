@@ -86,6 +86,13 @@
     #float .here .sec::before { content: " · "; }
     #float .here .sec:empty::before { content: none; }     /* no separator before a missing section */
   }
+  /* Phones: the links in two rows of three at full size, instead of one tiny row. */
+  @media (max-width: 599.98px) {
+    #float.ready { display: grid; grid-template-columns: repeat(3, auto); justify-content: center;
+                   gap: .4em 1.6em; font-size: .72rem; padding-bottom: .7rem; }
+    #float .here { grid-column: 1 / -1; }
+    #float a { text-align: center; }
+  }
   a { color: var(--accent); }
 
   /* The book, in blocks of 50 lines. content-visibility lets the browser skip layout
@@ -217,7 +224,10 @@
   /* --cx slides the closed book to the centre; registered so it can be transitioned. */
   @property --cx { syntax: "<length>"; inherits: false; initial-value: 0px; }
   #v3d #b3d {
-    position: relative; width: 960px; height: 720px; transform-style: preserve-3d;
+    /* Centred by position, not by the grid: a grid can't centre a box wider than the
+       screen, so on a phone the unscaled 960px spread started at the left edge. */
+    position: absolute; left: 50%; top: 50%; margin: -360px 0 0 -480px;
+    width: 960px; height: 720px; transform-style: preserve-3d;
     transform: scale(var(--s, 1)) translateX(var(--cx)) rotateX(var(--rx, 28deg)) rotateY(var(--ry, 0deg));
     transition: --cx .9s cubic-bezier(.45,.05,.3,1);
   }
@@ -315,7 +325,11 @@
   }
   #v3d #bar3d button:hover { color: var(--accent); }
   #v3d #bar3d select { text-transform: none; letter-spacing: 0; max-width: 22rem; }
-  #v3d #where3d { font-variant-numeric: tabular-nums; }
+  #v3d #where3d { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  @media (max-width: 599.98px) {   /* phones: the chapter menu on its own row above PREV · page · NEXT */
+    #v3d #bar3d { flex-wrap: wrap; gap: .5rem 1.2rem; padding: 0 1rem; }
+    #v3d #bar3d select { order: -1; flex-basis: 100%; max-width: none; text-align: center; text-align-last: center; }
+  }
   #v3d #mode3d {
     position: fixed; top: 16px; left: 0; right: 0; text-align: center; z-index: 1;
     font-size: .72rem; letter-spacing: .06em; text-transform: uppercase;
@@ -381,6 +395,41 @@
   <a id="nav-next-ch" href="#">Next chapter</a>
   <a id="nav-3d" class="mode" href="#" title="Read it as a book you can page through">3D</a>
 </nav>
+<script>
+// Tilting the phone tilts the book. Readings are turned into left-right and front-back
+// tilt for the current screen orientation, relative to how the phone was held at first.
+// iPhones only allow this after a tap and a permission prompt (see the splash).
+window.motion = (() => {
+  const subs = new Set();
+  let base = null, on = false, asked = false;
+  function axes(e) {
+    const a = ((screen.orientation?.angle ?? window.orientation ?? 0) + 360) % 360;
+    const b = e.beta, g = e.gamma;
+    return a === 90 ? [b, -g] : a === 270 ? [-b, g] : a === 180 ? [-g, -b] : [g, b];
+  }
+  addEventListener('deviceorientation', e => {
+    if (e.beta == null || e.gamma == null) return;        // no sensor
+    on = true;
+    const [lr, fb] = axes(e);
+    if (base === null) base = fb;
+    for (const f of subs) f(lr, fb - base);
+  });
+  const reset = () => { base = null; };
+  screen.orientation?.addEventListener?.('change', reset);
+  addEventListener('orientationchange', reset);
+  return {
+    subscribe: f => subs.add(f),
+    get active() { return on; },
+    // Only touch devices are asked, so desktop Safari never shows a motion prompt.
+    get shouldAsk() {
+      return !asked && typeof DeviceOrientationEvent !== 'undefined' &&
+        typeof DeviceOrientationEvent.requestPermission === 'function' && matchMedia('(pointer: coarse)').matches;
+    },
+    async ask() { asked = true; try { await DeviceOrientationEvent.requestPermission(); } catch {} },
+  };
+})();
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+</script>
 <script>
 (async () => {
   const SRC = 'unicode-it-comes.md';
@@ -684,6 +733,7 @@
   let fullText = null, book3d = null, paused = false;
   const v3d = document.getElementById('v3d');
   async function enter3d(where) {
+    if (motion.shouldAsk) motion.ask();
     if (fullText === null) await new Promise(r => document.addEventListener('book-loaded', r, { once: true }));
     paused = true;                                   // the background measuring waits
     document.documentElement.classList.add('mode3d');
@@ -1160,6 +1210,7 @@
       const dx = (e.clientX / innerWidth) * 2 - 1, dy = (e.clientY / innerHeight) * 2 - 1;
       ty = dx * 10; tx = 28 - dy * 8;
     }, { passive: true });
+    motion.subscribe((lr, fb) => { if (active) { ty = clamp(lr * 0.6, -14, 14); tx = 28 - clamp(fb * 0.5, -14, 14); } });
     function tilt() {
       if (!active) return;
       rx += (tx - rx) * 0.06; ry += (ty - ry) * 0.06;
@@ -1211,6 +1262,11 @@
     tx = dx * 90; ty = -dy * 45;
     ry = near(ry, tx); rx = near(rx, ty);           // after spinning with the keys
   }, { passive: true });
+  motion.subscribe((lr, fb) => {
+    if (open || still) return;
+    tx = clamp(lr * 2.5, -90, 90); ty = clamp(-fb * 1.5, -45, 45);
+    ry = near(ry, tx); rx = near(rx, ty);
+  });
   const STEP = 15, turns = { ArrowLeft: [0, -STEP], ArrowRight: [0, STEP], ArrowUp: [STEP, 0], ArrowDown: [-STEP, 0] };
   (function tilt() {
     if (open) return;
@@ -1252,7 +1308,16 @@
       { duration: 1100, easing: 'cubic-bezier(.6,0,.3,1)', fill: 'forwards' }).finished;
     finish();
   }
-  book.addEventListener('click', openBook);
+  // On an iPhone the first tap asks for motion access. If it's allowed, the book follows the
+  // phone and the next tap opens it; otherwise this tap opens it.
+  book.addEventListener('click', async () => {
+    if (!open && motion.shouldAsk && !motion.active) {
+      await motion.ask();
+      await new Promise(r => setTimeout(r, 400));
+      if (motion.active) return;                          // motion just started: this tap was for that
+    }
+    openBook();
+  });
   addEventListener('keydown', e => {                       // keyboard: arrows turn it; Enter, Space or Escape open it
     if (open) return;
     const t = turns[e.key];
