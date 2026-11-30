@@ -14,10 +14,12 @@
   /* Solarized light and dark mode match system settings */
   :root {
     --bg: #fdf6e3; --fg: #586e75; --head: #073642; --muted: #93a1a1; --accent: #d33682; --rule: #eee8d5;
+    --stage: #e4ddc6;   /* splash backdrop: a shade off the page colour, so the book's pages show */
     color-scheme: light dark;
   }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #002b36; --fg: #839496; --head: #eee8d5; --muted: #586e75; --accent: #d33682; --rule: #073642; }
+    :root { --bg: #002b36; --fg: #839496; --head: #eee8d5; --muted: #586e75; --accent: #d33682; --rule: #073642;
+            --stage: #00161c; }
   }
   html { background: var(--bg); }
   body {
@@ -109,9 +111,112 @@
   #book h1 { font-size: 24px; line-height: 38px; margin: 64px 0 24px; padding-top: 16px; border-top: 1px solid var(--rule); }
   #book h2 { font-size: 19px; line-height: 31px; margin: 40px 0 16px; }
   #book h3 { font-size: 16px; line-height: 26px; margin: 32px 0 12px; }
+
+  /* ---- Splash: the book as a 3D object, opened to start reading ------------------ */
+  #splash {
+    position: fixed; inset: 0; z-index: 10; display: grid; place-items: center;
+    background-color: var(--stage); perspective: 1600px; overflow: hidden;
+    transition: opacity .45s ease, background-color .8s ease;
+  }
+  #splash::before {                       /* soft light behind the book */
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at 50% 45%, var(--rule), transparent 70%);
+    transition: opacity .8s ease;
+  }
+  #splash.gone { opacity: 0; pointer-events: none; }
+  /* 2:3 pages; depth from the cover's own spine: 84pt spine on a 444pt-wide panel. */
+  .book {
+    --h: min(62vh, 560px, 90vw * 1.5); --w: calc(var(--h) * 2 / 3); --d: calc(var(--w) * 84 / 444);
+    position: relative; width: var(--w); height: var(--h);
+    transform-style: preserve-3d; border: 0; padding: 0; background: none; cursor: pointer;
+    font: inherit; color: inherit;            /* buttons don't inherit the page's font */
+    transform: rotateX(var(--rx, 12deg)) rotateY(var(--ry, -32deg));
+  }
+  .book:focus-visible { outline: none; }
+  .book:focus-visible .face.front { box-shadow: 0 0 0 3px var(--accent); }
+  /* While diving into the first page, the backdrop turns page-coloured too. */
+  #splash.diving { background-color: var(--bg); }
+  /* While the splash is up, the text under it is neither laid out nor painted. Safari
+     otherwise keeps rendering it behind the splash, halving the book's frame rate. */
+  html.splashing #book { content-visibility: hidden; }
+  #splash .coming {
+    position: absolute; bottom: 7vh; left: 0; right: 0; margin: 0; text-align: center;
+    font-size: .72rem; letter-spacing: .06em; color: var(--muted); font-style: italic;
+    transition: opacity .8s ease;
+  }
+  #splash .coming.done, #splash.opening .coming { opacity: 0; }
+  #splash.diving::before { opacity: 0; }
+  .book .face { position: absolute; left: 50%; top: 50%; backface-visibility: hidden; }
+  .book .shadow {
+    position: absolute; left: 50%; top: 50%; width: var(--w); height: var(--d);
+    transform: translate(-50%, -50%) rotateX(90deg) translateZ(calc(var(--h) / -2 - 2px)) scale(1.15, 1.6);
+    background: radial-gradient(closest-side, rgb(0 0 0 / .35), transparent);
+    filter: blur(6px);
+  }
+  /* The front cover is hinged at the spine: an outside (the cover) and an inside. */
+  .book .cover {
+    position: absolute; left: 50%; top: 50%; width: var(--w); height: var(--h);
+    transform-style: preserve-3d; transform-origin: 0 50%;
+    transform: translate(-50%, -50%) translateZ(calc(var(--d) / 2));
+  }
+  .book .cover .face { left: 0; top: 0; width: 100%; height: 100%; }
+  .book .front { background: #fff200 url(book/front.jpg) center / cover; }
+  .book .endpaper { background: #fff200; transform: rotateY(180deg); }
+  .book .back {
+    width: var(--w); height: var(--h); background: #fff200 url(book/back.jpg) center / cover;
+    transform: translate(-50%, -50%) rotateY(180deg) translateZ(calc(var(--d) / 2));
+  }
+  .book .spine {
+    width: var(--d); height: var(--h); background: #fff200 url(book/spine.jpg) center / cover;
+    transform: translate(-50%, -50%) rotateY(-90deg) translateZ(calc(var(--w) / 2));
+    filter: brightness(.9);
+  }
+  /* Page edges and the first page are the reader's own background colour, so opening
+     the book and zooming into the page lands seamlessly on the text. */
+  .book .edge {
+    background: var(--bg) repeating-linear-gradient(90deg, transparent 0 2px, var(--rule) 2px 3px);
+  }
+  .book .fore { width: var(--d); height: calc(var(--h) - 6px);
+    transform: translate(-50%, -50%) rotateY(90deg) translateZ(calc(var(--w) / 2 - 3px)); }
+  .book .top, .book .bottom { width: calc(var(--w) - 6px); height: var(--d);
+    background: var(--bg) repeating-linear-gradient(0deg, transparent 0 2px, var(--rule) 2px 3px); }
+  .book .top { transform: translate(-50%, -50%) rotateX(90deg) translateZ(calc(var(--h) / 2 - 3px)); }
+  .book .bottom { transform: translate(-50%, -50%) rotateX(-90deg) translateZ(calc(var(--h) / 2 - 3px)); }
+  /* The title page, revealed when the cover opens and zoomed into. Sizes follow the book. */
+  .book .title-page {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: calc(var(--w) * 0.035); padding: 12% 8%; box-sizing: border-box; text-align: center;
+    color: var(--fg); font-size: calc(var(--w) * 0.045); line-height: 1.5;
+  }
+  .book .title-page .title {
+    font-size: calc(var(--w) * 0.075); font-weight: 700; line-height: 1.4; white-space: nowrap;   /* 17 monospace cells = 0.77 of the page */
+    color: var(--head); margin-bottom: calc(var(--w) * 0.06);
+  }
+  .book .page {
+    width: calc(var(--w) - 6px); height: calc(var(--h) - 6px); background: var(--bg);
+    transform: translate(-50%, -50%) translateZ(calc(var(--d) / 2 - 1px));
+  }
+  @media (prefers-reduced-motion: reduce) { #splash .book { --rx: 0deg; --ry: 0deg; } }
 </style>
 </head>
 <body>
+<div id="splash" hidden>
+  <button class="book" type="button" aria-label="Open the book">
+    <div class="shadow"></div>
+    <div class="face back"></div>
+    <div class="face spine"></div>
+    <div class="face edge fore"></div>
+    <div class="face edge top"></div>
+    <div class="face edge bottom"></div>
+    <div class="face page title-page" aria-hidden="true">
+      <div class="title">U̶̝͛̇ṉͧ̾́i͔c͓̯̺ͨo̖̠͎ͬ̑ͭd̗̗ͅe̶ͅ,ͯ Iͧͬt̷̝̜̮̋ͨͪ C̎ͣo̸͕͒̄m͎̘̠̀e̜͈ͮ͊̆s̃ͮ̀</div>
+      <div>by Kim Slawson</div>
+      <div>for NaNoGenMo 2026</div>
+    </div>
+    <div class="cover"><div class="face front"></div><div class="face endpaper"></div></div>
+  </button>
+  <p class="coming" aria-live="polite">It is coming…</p>
+</div>
 <header>
   <h1 aria-label="Unicode, It Comes">U̶̝͛̇ṉͧ̾́i͔c͓̯̺ͨo̖̠͎ͬ̑ͭd̗̗ͅe̶ͅ,ͯ Iͧͬt̷̝̜̮̋ͨͪ C̎ͣo̸͕͒̄m͎̘̠̀e̜͈ͮ͊̆s̃ͮ̀</h1>
   <p>The Unicode Standard, Version 18.0, slowly consumed by combining marks.
@@ -462,6 +567,8 @@
     requestAnimationFrame(() => scrollTo({ top: targetY(), behavior: 'smooth' }));
   }
 
+  // A frame, or 50 ms if the tab is hidden (no frames are drawn then).
+  const nextFrame = () => new Promise(r => { requestAnimationFrame(() => r()); setTimeout(r, 50); });
   try {
     const res = await fetch(SRC);
     if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -472,8 +579,14 @@
       if (done) break;
       const parts = (rest + value).split('\n');
       rest = parts.pop();                 // keep the unfinished last line for the next chunk
-      for (const l of parts) addLine(l);
-      book.appendChild(frag);             // one DOM insertion per network chunk
+      // Insert at most ~500 lines at a time and let the browser draw a frame in between.
+      // Safari lays out newly inserted blocks in full before deciding which ones it can
+      // skip; on a cached reload the whole book arrived at once and froze the page.
+      for (let i = 0; i < parts.length; i++) {
+        addLine(parts[i]);
+        if (i % 500 === 499) { book.appendChild(frag); await nextFrame(); }
+      }
+      book.appendChild(frag);
       status.textContent = 'Summoning… chapter ' + chapter + ' of 24';
       if (!float.classList.contains('ready')) { float.classList.add('ready'); updateNav(); }
     }
@@ -483,13 +596,93 @@
     status.textContent = '24 chapters, ' + lines.toLocaleString() + ' lines. It has come.';
     if (location.hash) pin(reveal(document.getElementById(location.hash.slice(1))));
     updateNav();
-    if (!/[?&]nomeasure\b/.test(location.search)) measureAll();   // ?nomeasure: for testing
+    document.dispatchEvent(new Event('book-loaded'));              // the splash's caption fades
+    // The background pass starts once the splash is gone: in Safari a block can take up
+    // ~90 ms to measure, which would make the spinning book stutter.
+    const measureWhenOpen = () => { if (!/[?&]nomeasure\b/.test(location.search)) measureAll(); };   // ?nomeasure: for testing
+    if (document.getElementById('splash')) document.addEventListener('book-opened', measureWhenOpen, { once: true });
+    else measureWhenOpen();
   } catch (err) {
     status.textContent = 'Failed to summon the book (' + err.message + '). ';
     const a = document.createElement('a');
     a.href = SRC; a.textContent = 'Read the Markdown instead.';
     status.appendChild(a);
   }
+})();
+</script>
+<script>
+// Splash: a 3D book that follows the pointer and opens into the reader. It's only a
+// starting state; once opened it's removed. Links into the book skip it.
+(() => {
+  const splash = document.getElementById('splash');
+  if (location.hash) { splash.remove(); return; }
+  const book = splash.querySelector('.book'), cover = splash.querySelector('.cover');
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  splash.hidden = false;
+  document.documentElement.style.overflow = 'hidden';      // no scrolling the text behind it
+  document.documentElement.classList.add('splashing');
+
+  // Tilt toward the pointer: the pointer's offset from the centre maps to up to ±90°
+  // around the vertical axis and ±45° around the horizontal one. The arrow keys turn it
+  // further, all the way round if you like; the next pointer movement takes over again,
+  // gliding back by the shortest way. Every change is eased toward its target each frame.
+  let tx = -32, ty = 12, rx = 12, ry = -32, open = false;
+  const near = (from, to) => to + ((((from - to) % 360) + 540) % 360) - 180;   // same angle, closest to `to`
+  addEventListener('pointermove', e => {
+    if (open || still) return;
+    const dx = (e.clientX / innerWidth) * 2 - 1, dy = (e.clientY / innerHeight) * 2 - 1;
+    tx = dx * 90; ty = -dy * 45;
+    ry = near(ry, tx); rx = near(rx, ty);           // after spinning with the keys
+  }, { passive: true });
+  const STEP = 15, turns = { ArrowLeft: [0, -STEP], ArrowRight: [0, STEP], ArrowUp: [STEP, 0], ArrowDown: [-STEP, 0] };
+  (function tilt() {
+    if (open) return;
+    ry += (tx - ry) * 0.08; rx += (ty - rx) * 0.08;
+    if (!still) { book.style.setProperty('--ry', ry.toFixed(2) + 'deg'); book.style.setProperty('--rx', rx.toFixed(2) + 'deg'); }
+    requestAnimationFrame(tilt);
+  })();
+
+  const coming = splash.querySelector('.coming');
+  document.addEventListener('book-loaded', () => coming.classList.add('done'), { once: true });
+  function finish() {
+    document.documentElement.style.overflow = '';
+    document.documentElement.classList.remove('splashing');
+    splash.classList.add('gone');
+    setTimeout(() => { splash.remove(); document.dispatchEvent(new Event('book-opened')); }, 500);
+  }
+  async function openBook() {
+    if (open) return;
+    open = true;
+    splash.classList.add('opening');
+    if (still) { finish(); return; }
+    const ease = 'cubic-bezier(.45,.05,.25,1)';
+    rx = near(rx, 0); ry = near(ry, 0);                    // square up the short way round
+    const from = `rotateX(${rx}deg) rotateY(${ry}deg)`;
+    // 1. Square up to face the reader.
+    await book.animate([{ transform: from }, { transform: 'rotateX(0deg) rotateY(0deg)' }],
+      { duration: 550, easing: ease, fill: 'forwards' }).finished;
+    // 2. Swing the cover open on its spine, revealing the title page.
+    const coverBase = getComputedStyle(cover).transform;
+    await cover.animate([{ transform: coverBase }, { transform: coverBase + ' rotateY(-165deg)' }],
+      { duration: 1100, easing: ease, fill: 'forwards' }).finished;
+    // 3. A beat on the title page.
+    await new Promise(r => setTimeout(r, 900));
+    // 4. Zoom into the page until it fills the screen (it's the reader's background
+    //    colour, and so is the backdrop by then), then fade into the book.
+    splash.classList.add('diving');
+    const zoom = Math.max(innerWidth / book.offsetWidth, innerHeight / book.offsetHeight) * 1.25;
+    await book.animate([{ transform: 'rotateX(0deg) rotateY(0deg)' }, { transform: `scale(${zoom})` }],
+      { duration: 1100, easing: 'cubic-bezier(.6,0,.3,1)', fill: 'forwards' }).finished;
+    finish();
+  }
+  book.addEventListener('click', openBook);
+  addEventListener('keydown', e => {                       // keyboard: arrows turn it; Enter, Space or Escape open it
+    if (open) return;
+    const t = turns[e.key];
+    if (t && !still) { e.preventDefault(); ty += t[0]; tx += t[1]; return; }
+    if (!['Enter', ' ', 'Escape'].includes(e.key)) return;
+    e.preventDefault(); openBook();
+  });
 })();
 </script>
 </body>
