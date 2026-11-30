@@ -21,7 +21,7 @@
   }
   html { background: var(--bg); }
   body {
-    margin: 0 auto; max-width: 56rem; padding: 2rem 1rem 50vh;   /* 56rem ≈ 90 columns */
+    margin: 0 auto; max-width: 42rem; padding: 2rem 1rem 50vh;   /* 42rem ≈ 70 columns */
     background: var(--bg); color: var(--fg);
     font: 16px/1.8 "It Comes Mono", "Courier New", Menlo, monospace;
   }
@@ -29,7 +29,7 @@
   header h1 { font-size: 1.6rem; color: var(--head); margin: 0 0 .5rem; line-height: 2; }
   header p { margin: .25rem 0; }
   #status { color: var(--muted); font-style: italic; min-height: 1.8em; }
-  #toc { margin: 1.5rem 0; columns: 2 24ch; font-size: .9rem; }
+  #toc { margin: 1.5rem 0; columns: 2 24ch; font-size: .72rem; line-height: 1.7; }   /* same size as #float */
   #toc a { display: block; color: var(--fg); text-decoration: none; break-inside: avoid; }
   #toc a:hover { color: var(--accent); }
 
@@ -44,20 +44,27 @@
   #float a { color: var(--fg); text-decoration: none; }
   #float a:hover { color: var(--accent); }
   #float a[aria-disabled="true"] { color: var(--muted); opacity: .4; pointer-events: none; }
-  #float .here { color: var(--head); text-transform: none; letter-spacing: 0; font-size: .8rem; }
+  #float .here { color: var(--head); text-transform: none; letter-spacing: 0; }
   #float .here span { display: block; }
   #float .here .sec { color: var(--fg); }
   /* rem, not ch: ch would be measured in the nav's own small font. */
-  @media (min-width: 1300px) {
+  @media (min-width: 1160px) {
     #float {
       flex-direction: column; gap: .55rem;
-      top: 50%; transform: translateY(-50%);
-      left: calc(50% + 28rem + 2rem); width: calc(50% - 28rem - 3.5rem); max-width: 20rem;
+      top: 2rem;
+      left: calc(50% + 21rem + 3rem); width: calc(50% - 21rem - 4.5rem); max-width: 22rem;
       padding: .75rem 0;
     }
-    #float .here { padding: .5rem 0; border-block: 1px solid var(--rule); }
+    /* Fixed height for "where am I" (chapter: up to 2 lines, section: up to 3), so the
+       links below it don't move as the names change. Longer names end in an ellipsis;
+       the full name is in the tooltip. */
+    #float .here { padding: .5rem 0; border-block: 1px solid var(--rule);
+                   box-sizing: content-box; height: 7.5em; overflow: hidden; }
+    #float .here span { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+    #float .here .ch { -webkit-line-clamp: 2; line-clamp: 2; }
+    #float .here .sec { -webkit-line-clamp: 3; line-clamp: 3; }
   }
-  @media (max-width: 1299.98px) {
+  @media (max-width: 1159.98px) {
     #float {
       left: 0; right: 0; bottom: 0; padding: .5rem 1rem;
       flex-wrap: wrap; justify-content: center; gap: .25rem 1.1rem;
@@ -77,18 +84,31 @@
      doesn't show blank space. */
   /* flow-root keeps the lines' margins inside the block in every state, so the height
      the browser remembers while measuring is the height it uses while skipping. */
-  .blk { display: flow-root; content-visibility: auto; contain-intrinsic-size: auto 3000px; }
+  .blk { display: flow-root; content-visibility: auto; contain-intrinsic-size: auto 3000px;
+         /* content-visibility: auto also clips painting to the block's box, which cut off
+            zalgo towers and overlays at a block's edges until the block turned .warm (the
+            "winking"). Padding (8em above and below, 2em at the sides), cancelled by
+            negative margins, moves that edge out of reach without moving anything. #book is
+            a flex column so the negative margins of neighbouring blocks don't collapse into
+            one. The padding ignores the pointer, so it can't cover text in a neighbour. */
+         padding: 8em 2em; margin: -8em -2em; pointer-events: none; }
+  #book { display: flex; flex-direction: column; }
+  .blk > * { pointer-events: auto; }
   .blk.warm, .blk.measure { content-visibility: visible; }
   .blk > * {
     overflow: visible;
     white-space: pre-wrap;          /* keep the indentation of code samples */
     overflow-wrap: anywhere;        /* long code lines wrap instead of scrolling sideways */
   }
-  #book p { margin: 0 0 .9em; }
-  #book h1, #book h2, #book h3 { color: var(--head); line-height: 1.6; }
-  #book h1 { font-size: 1.5rem; margin: 4rem 0 1.5rem; padding-top: 1rem; border-top: 1px solid var(--rule); }
-  #book h2 { font-size: 1.2rem; margin: 2.5rem 0 1rem; }
-  #book h3 { font-size: 1rem; margin: 2rem 0 .75rem; }
+  /* Whole-pixel line heights and spacing, so every block is a whole number of pixels
+     tall. Safari only scrolls by whole pixels; with fractional heights, each scroll
+     correction for a block above the reader was up to half a pixel off, and the text
+     shimmered while the background pass ran. */
+  #book p { line-height: 29px; margin: 0 0 14px; }
+  #book h1, #book h2, #book h3 { color: var(--head); }
+  #book h1 { font-size: 24px; line-height: 38px; margin: 64px 0 24px; padding-top: 16px; border-top: 1px solid var(--rule); }
+  #book h2 { font-size: 19px; line-height: 31px; margin: 40px 0 16px; }
+  #book h3 { font-size: 16px; line-height: 26px; margin: 32px 0 12px; }
 </style>
 </head>
 <body>
@@ -130,15 +150,24 @@
   // without this the text jumps whenever a block above the viewport is laid out.
   function anchor() {
     let el = document.elementFromPoint(book.getBoundingClientRect().left + 8, 8);
-    while (el && !el.parentElement?.classList.contains('blk')) el = el.parentElement;
-    return el;
+    while (el && !el.parentElement?.classList.contains('blk') && !el.classList?.contains('blk')) el = el.parentElement;
+    return el;                                   // a line, or a block if between lines
   }
+  // Scrolls made here are remembered, so the "is the reader scrolling?" check can
+  // ignore them, and sub-pixel remainders are carried over instead of being rounded
+  // away each time (which made the text wobble by a pixel).
+  let ownScrollY = null, carry = 0;
   function keepPlace(change) {
     const a = anchor(), before = a && a.getBoundingClientRect().top;
     change();
     if (a) {                                     // reading the rect does the layout now
-      const shift = a.getBoundingClientRect().top - before;
-      if (shift) window.scrollBy(0, shift);      // same frame: nothing is painted in between
+      carry += a.getBoundingClientRect().top - before;
+      const whole = Math.round(carry);
+      if (whole) {                               // same frame: nothing is painted in between
+        carry -= whole;
+        window.scrollBy(0, whole);
+        ownScrollY = scrollY;
+      }
     }
   }
 
@@ -164,7 +193,7 @@
   // estimate (rows = letters without their marks / columns, times the line height),
   // so arriving in an unmeasured part of the book barely moves anything.
   const COLS = Math.max(20, Math.floor(book.clientWidth / (0.6 * 16)));   // monospace: 0.6em
-  const EST = { p: [1, 28.8, 14.4], h1: [1.5, 38.4, 105], h2: [1.2, 30.7, 56], h3: [1, 25.6, 44] };
+  const EST = { p: [1, 29, 14], h1: [1.5, 38, 105], h2: [1.1875, 31, 56], h3: [1, 26, 44] };
   function estimate(tag, text) {
     const [scale, lh, extra] = EST[tag];
     const letters = text.length - (text.match(MARKS)?.length || 0);
@@ -258,7 +287,11 @@
   // main thread and its scroll corrections would fight the scroll. Rendering blocks
   // near the viewport doesn't wait.
   let lastScroll = 0;
-  addEventListener('scroll', () => { lastScroll = performance.now(); }, { passive: true });
+  addEventListener('scroll', () => {
+    if (ownScrollY !== null && Math.abs(scrollY - ownScrollY) < 1) return;   // our own correction
+    ownScrollY = null;
+    lastScroll = performance.now();
+  }, { passive: true });
   const scrollQuiet = () => new Promise(res => (function check() {
     const wait = lastScroll + 400 - performance.now();
     if (wait <= 0 || warmQueue.size) res(); else setTimeout(check, wait);
@@ -355,8 +388,9 @@
     let ch = -1;                                       // current chapter heading
     for (let j = i; j >= 0; j--) if (heads[j].chapter) { ch = j; break; }
     const cur = heads[i];
-    here.querySelector('.ch').textContent = ch >= 0 ? heads[ch].text : 'Unicode, It Comes';
-    here.querySelector('.sec').textContent = cur && cur.level > 1 ? cur.text : '';
+    const chEl = here.querySelector('.ch'), secEl = here.querySelector('.sec');
+    chEl.textContent = chEl.title = ch >= 0 ? heads[ch].text : 'Unicode, It Comes';
+    secEl.textContent = secEl.title = cur && cur.level > 1 ? cur.text : '';
     const isSec = h => h.level > 1;
     let prevSec = null, nextSec = null, prevCh = null, nextCh = null;
     for (let j = i - 1; j >= 0; j--) if (isSec(heads[j])) { prevSec = heads[j]; break; }
