@@ -15,11 +15,12 @@
   :root {
     --bg: #fdf6e3; --fg: #586e75; --head: #073642; --muted: #93a1a1; --accent: #d33682; --rule: #eee8d5;
     --stage: #e4ddc6;   /* splash backdrop: a shade off the page colour, so the book's pages show */
+    --edge: #d9d2bc; --board: #fff200;   /* 3D: page-edge lines, cover board */
     color-scheme: light dark;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #002b36; --fg: #839496; --head: #eee8d5; --muted: #586e75; --accent: #d33682; --rule: #073642;
-            --stage: #00161c; }
+            --stage: #00161c; --edge: #0b3a46; }
   }
   html { background: var(--bg); }
   body {
@@ -46,6 +47,7 @@
   #float a { color: var(--fg); text-decoration: none; }
   #float a:hover { color: var(--accent); }
   #float a[aria-disabled="true"] { color: var(--muted); opacity: .4; pointer-events: none; }
+  #float .mode { color: var(--head); }
   #float .here { color: var(--head); text-transform: none; letter-spacing: 0; }
   #float .here span { display: block; }
   #float .here .sec { color: var(--fg); }
@@ -62,6 +64,7 @@
        the full name is in the tooltip. */
     #float .here { padding: .5rem 0; border-block: 1px solid var(--rule);
                    box-sizing: content-box; height: 7.5em; overflow: hidden; }
+    #float .mode { order: -1; margin-bottom: 1.2rem; }   /* wide: above TOP; narrow: end of the bar */
     #float .here span { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
     #float .here .ch { -webkit-line-clamp: 2; line-clamp: 2; }
     #float .here .sec { -webkit-line-clamp: 3; line-clamp: 3; }
@@ -69,13 +72,19 @@
   @media (max-width: 1159.98px) {
     #float {
       left: 0; right: 0; bottom: 0; padding: .5rem 1rem;
-      flex-wrap: wrap; justify-content: center; gap: .25rem 1.1rem;
+      flex-wrap: wrap; justify-content: center; gap: .25em 1.5em;
       border-top: 1px solid var(--rule);
+      /* The links row (TOP … 3D, with PREV short) is ~44em wide: 53 monospace characters at
+         0.66em each plus five 1.5em gaps. Capping the size keeps it on one line at any width. */
+      font-size: min(.72rem, calc((100vw - 2rem) / 44));
     }
+    #float .long { display: none; }                         /* PREVIOUS → PREV */
+    #float a { white-space: nowrap; }
     #float .here { order: -1; flex-basis: 100%; text-align: center; white-space: nowrap;
                    overflow: hidden; text-overflow: ellipsis; }
     #float .here span { display: inline; }
     #float .here .sec::before { content: " · "; }
+    #float .here .sec:empty::before { content: none; }     /* no separator before a missing section */
   }
   a { color: var(--accent); }
 
@@ -197,7 +206,133 @@
     transform: translate(-50%, -50%) translateZ(calc(var(--d) / 2 - 1px));
   }
   @media (prefers-reduced-motion: reduce) { #splash .book { --rx: 0deg; --ry: 0deg; } }
-</style>
+
+  /* ==== 3D: the novel as a book you can page through (from the "3D" link) ==== */
+  html.mode3d { overflow: hidden; }
+  /* In 3D the reader underneath is neither laid out nor painted. */
+  html.mode3d #book { content-visibility: hidden; }
+  html.mode3d body > header, html.mode3d #float { visibility: hidden; }
+  #v3d { position: fixed; inset: 0; z-index: 8; background: var(--stage); line-height: normal; }
+  #v3d[hidden] { display: none; }
+  /* ---- The stage: a 3D open book, scaled to fit the window --------------------------- */
+  #v3d #stage3d {
+    position: fixed; inset: 0; display: grid; place-items: center; perspective: 2400px;
+    background: radial-gradient(ellipse at 50% 40%, var(--rule), var(--stage) 70%);
+  }
+  /* The spread is laid out at a fixed size (two 480×720 pages); the script scales it. */
+  /* --cx slides the closed book to the centre; registered so it can be transitioned. */
+  @property --cx { syntax: "<length>"; inherits: false; initial-value: 0px; }
+  #v3d #b3d {
+    position: relative; width: 960px; height: 720px; transform-style: preserve-3d;
+    transform: scale(var(--s, 1)) translateX(var(--cx)) rotateX(var(--rx, 28deg)) rotateY(var(--ry, 0deg));
+    transition: --cx .9s cubic-bezier(.45,.05,.3,1);
+  }
+  #v3d #b3d.closed { --cx: -240px; }
+  /* The hard covers the pages lie on: yellow, a little larger than the pages. The front
+     cover (left half) is the one that swings over when the book is closed. */
+  #v3d .board {
+    position: absolute; top: -12px; width: 494px; height: 744px;
+    background: var(--board); transform: translateZ(-2px); box-shadow: 0 40px 80px rgb(0 0 0 / .45);
+  }
+  #v3d .board.front { left: -14px; border-radius: 3px 0 0 3px; }
+  #v3d .board.back { left: 480px; border-radius: 0 3px 3px 0; }
+  #v3d #b3d.closing .board.front, #v3d #b3d.closed .board.front, #v3d #b3d.closing .stack.left, #v3d #b3d.closed .stack.left { visibility: hidden; }
+  /* Closed, the spine side of the page block shows the spine. */
+  #v3d #b3d.closed .stack.right .edge-i { background: #fff200 url(book/spine.jpg) center / 100% 100%; }
+  /* The front cover as a leaf: endpaper inside, the cover outside (with its overhang). */
+  #v3d .cover-leaf .outside {
+    position: absolute; left: 0; top: -12px; width: 494px; height: 744px; transform-origin: 240px 50%;
+    transform: rotateY(180deg); backface-visibility: hidden;
+    background: #fff200 url(book/front.jpg) center / 100% 100%; border-radius: 3px 0 0 3px;
+  }
+  #v3d .stack {   /* the page blocks under each page; their thickness follows your place in the book */
+    position: absolute; top: 0; width: 480px; height: 720px; transform-style: preserve-3d;
+  }
+  #v3d .stack.left { left: 0; } #v3d .stack.right { left: 480px; }
+  /* Page edges: soft lines 3px apart (1px lines shimmered), shaded so the block reads as solid. */
+  #v3d .stack .edge-b, #v3d .stack .edge-o, #v3d .stack .edge-t {
+    position: absolute;
+    background:
+      linear-gradient(rgb(0 0 0 / .18), rgb(0 0 0 / .32)),
+      repeating-linear-gradient(0deg, var(--bg) 0 2px, var(--edge) 2px 3px);
+  }
+  /* Each stack is a block of pages: its edge faces hinge at the page outline on the board
+     and stand up toward the reader (+z) to the stack's thickness, --t. */
+  #v3d .stack .edge-b { left: 0; bottom: 0; width: 480px; height: var(--H); transform-origin: bottom; transform: rotateX(-90deg); clip-path: var(--clip-b); }
+  #v3d .stack .edge-t { left: 0; top: 0; width: 480px; height: var(--H); transform-origin: top; transform: rotateX(90deg); clip-path: var(--clip-t); }
+  #v3d .stack .edge-o { top: 0; height: 720px; width: var(--t);
+    background:
+      linear-gradient(90deg, rgb(0 0 0 / .12), rgb(0 0 0 / .28)),
+      repeating-linear-gradient(90deg, var(--bg) 0 2px, var(--edge) 2px 3px); }
+  #v3d .stack.left .edge-o { left: 0; transform-origin: left; transform: rotateY(-90deg); }
+  #v3d .stack.right .edge-o { right: 0; transform-origin: right; transform: rotateY(90deg); }
+  /* The spine side of each block, page-coloured, so you can't see into a stack where the
+     two sides differ in height. */
+  #v3d .stack .edge-i { position: absolute; top: 0; height: 720px; width: var(--H); background: var(--bg); }
+  /* The base of each block, page-coloured, so the hairline gaps where a page meets its edge
+     faces show page colour, not the yellow board. */
+  #v3d .stack .base { position: absolute; inset: 0; background: var(--bg); transform: translateZ(.5px); }
+  #v3d .stack.left .edge-i { right: -1px; transform-origin: right; transform: rotateY(90deg); }
+  #v3d .stack.right .edge-i { left: 0; transform-origin: left; transform: rotateY(-90deg); }
+  /* Blank leaves for fast riffles: a page with the suggestion of text. */
+  #v3d .page.ghost { background: var(--bg); }
+  #v3d .page.ghost::before { content: ""; position: absolute; inset: 44px 36px 60px;
+    background: repeating-linear-gradient(transparent 0 9px, var(--rule) 9px 13px, transparent 13px 22px); opacity: .9; }
+
+  /* ---- Pages --------------------------------------------------------------------------- */
+  #v3d .page {
+    position: absolute; top: 0; width: 480px; height: 720px; box-sizing: border-box;
+    padding: 44px 36px 0; background: var(--bg); color: var(--fg);
+    font-size: 14px; line-height: 22px; white-space: pre; --cell: 8.4px;
+    backface-visibility: hidden; overflow: visible;
+  }
+  #v3d .page::after {   /* a little shading toward the spine */
+    content: ""; position: absolute; top: 0; bottom: 0; width: 40px; pointer-events: none;
+  }
+  #v3d .page.l::after { right: 0; background: linear-gradient(to left, rgb(0 0 0 / .14), transparent); }
+  #v3d .page.r::after { left: 0; background: linear-gradient(to right, rgb(0 0 0 / .14), transparent); }
+  #v3d .page .ln { height: 22px; }
+  #v3d .page .h1 { font-weight: 700; color: var(--head); }
+  #v3d .page .h2, #v3d .page .h3 { font-weight: 700; color: var(--head); }
+  #v3d .page .h3 { font-style: italic; }
+  #v3d .page .head, #v3d .page .foot {
+    position: absolute; left: 36px; right: 36px; font-size: 10px; line-height: 14px; color: var(--muted);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  #v3d .page .head { top: 18px; } #v3d .page .foot { bottom: 18px; }
+  #v3d .page.l .foot { text-align: left; } #v3d .page.r .foot { text-align: right; }
+  #v3d .page.l .head { text-align: left; } #v3d .page.r .head { text-align: right; }
+  /* A character outside the font (Devanagari, CJK, hieroglyphs…) is shrunk into one cell,
+     so every line stays on the monospace grid the pagination was calculated for. */
+  #v3d .page .w { display: inline-block; width: var(--cell); text-align: center; font-size: 8px; line-height: 0; vertical-align: baseline; }
+
+  /* The leaf being turned: two faces, hinged at the spine. */
+  #v3d .leaf { position: absolute; top: 0; width: 480px; height: 720px; transform-style: preserve-3d; }
+  #v3d .leaf .page { left: 0; }
+  #v3d .leaf .back { transform: rotateY(180deg); }
+
+  /* ---- Controls ------------------------------------------------------------------------ */
+  #v3d #bar3d {
+    position: fixed; left: 0; right: 0; bottom: 16px; display: flex; justify-content: center; gap: 1.4rem;
+    font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); align-items: center;
+  }
+  #v3d #bar3d button, #v3d #bar3d select {
+    font: inherit; color: var(--fg); background: none; border: 0; cursor: pointer; letter-spacing: inherit; text-transform: inherit;
+  }
+  #v3d #bar3d button:hover { color: var(--accent); }
+  #v3d #bar3d select { text-transform: none; letter-spacing: 0; max-width: 22rem; }
+  #v3d #where3d { font-variant-numeric: tabular-nums; }
+  #v3d #mode3d {
+    position: fixed; top: 16px; left: 0; right: 0; text-align: center; z-index: 1;
+    font-size: .72rem; letter-spacing: .06em; text-transform: uppercase;
+  }
+  #v3d #mode3d a { color: var(--fg); text-decoration: none; }
+  #v3d #mode3d a:hover { color: var(--accent); }
+  #v3d .page.title { display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 14px; padding: 0 36px; white-space: normal; text-align: center; }
+  #v3d .page.title .t { font-size: 32px; line-height: 1.4; font-weight: 700; color: var(--head); white-space: nowrap; margin-bottom: 20px; }
+  #v3d .page.title .s { font-size: 14px; line-height: 1.5; }
+  #v3d #loading3d { position: fixed; bottom: 40%; width: 100%; text-align: center; font-size: .8rem; color: var(--muted); font-style: italic; }</style>
 </head>
 <body>
 <div id="splash" hidden>
@@ -227,13 +362,31 @@
   <nav id="toc" aria-label="Chapters"></nav>
 </header>
 <main id="book"></main>
+<div id="v3d" hidden>
+<div id="stage3d">
+  <div id="b3d">
+    <div class="board front"></div>
+    <div class="board back"></div>
+    <div class="stack left"><div class="base"></div><div class="edge-t"></div><div class="edge-b"></div><div class="edge-o"></div><div class="edge-i"></div></div>
+    <div class="stack right"><div class="base"></div><div class="edge-t"></div><div class="edge-b"></div><div class="edge-o"></div><div class="edge-i"></div></div>
+  </div>
+</div>
+<nav id="mode3d"><a id="to2d" href="#" title="Read it as one long scroll">2D</a></nav>
+<div id="bar3d" hidden>
+  <button id="prev3d" type="button">← Prev</button>
+  <select id="chapters3d" aria-label="Chapter"></select>
+  <span id="where3d"></span>
+  <button id="next3d" type="button">Next →</button>
+</div>
+</div>
 <nav id="float" aria-label="Book navigation">
   <a id="nav-top" href="#">Top</a>
-  <a id="nav-prev-ch" href="#">Previous chapter</a>
-  <a id="nav-prev-sec" href="#">Previous section</a>
+  <a id="nav-prev-ch" href="#">Prev<span class="long">ious</span> chapter</a>
+  <a id="nav-prev-sec" href="#">Prev<span class="long">ious</span> section</a>
   <div class="here" aria-live="polite"><span class="ch"></span><span class="sec"></span></div>
   <a id="nav-next-sec" href="#">Next section</a>
   <a id="nav-next-ch" href="#">Next chapter</a>
+  <a id="nav-3d" class="mode" href="#" title="Read it as a book you can page through">3D</a>
 </nav>
 <script>
 (async () => {
@@ -323,6 +476,9 @@
   // The book's Markdown is simple: "# ", "## " and "### " lines are headings, and every
   // other line is one paragraph. No Markdown library: the spec's code samples are full
   // of < * _ ` [ that a library would read as HTML or formatting.
+  // Every non-empty line of the Markdown, in order: the shared coordinate with the 3D book
+  // (flip.html#L1234 and unicode-it-comes.html#L1234 both mean line 1234).
+  const lineEls = [], lineNo = new WeakMap();
   function addLine(line) {
     if (!line) return;
     const m = /^(#{1,3}) (.*)$/.exec(line);
@@ -357,6 +513,7 @@
     }
     if (!blk || inBlk >= LINES_PER_BLOCK) newBlock();
     blk.appendChild(el);
+    lineNo.set(el, lineEls.length); lineEls.push(el);
     blk.est += estimate(el.localName, line);
     inBlk++;
     lines++;
@@ -415,6 +572,7 @@
     working = true;
     const t0 = performance.now();
     while (warmQueue.size || todo?.length) {
+      while (paused) await new Promise(r => setTimeout(r, 250));   // in 3D mode
       if (!warmQueue.size) await scrollQuiet();
       await new Promise(idle);
       const batch = [], t = performance.now();
@@ -527,6 +685,35 @@
     glide(id ? document.getElementById(id) : null);
   }
   float.addEventListener('click', navClick);
+  // ---- 2D ⇄ 3D -------------------------------------------------------------------------------
+  // "3D" shows the book at the page with the line at the top of the screen; "2D" in the book
+  // comes back to the first line of its spread. The URL never changes (see navClick).
+  let fullText = null, book3d = null, paused = false;
+  const v3d = document.getElementById('v3d');
+  async function enter3d(where) {
+    if (fullText === null) await new Promise(r => document.addEventListener('book-loaded', r, { once: true }));
+    paused = true;                                   // the background measuring waits
+    document.documentElement.classList.add('mode3d');
+    v3d.hidden = false;
+    book3d ||= init3d(fullText);
+    book3d.open(where, leave3d);
+  }
+  function leave3d(line) {
+    book3d.close();
+    v3d.hidden = true;
+    document.documentElement.classList.remove('mode3d');
+    paused = false;
+    if (line !== undefined && lineEls[line]) pin(reveal(lineEls[line]));
+    else scrollTo(0, 0);
+    updateNav();
+  }
+  document.getElementById('nav-3d').addEventListener('click', e => {
+    e.preventDefault(); e.stopPropagation();         // not the nav's own #-link handling
+    let el = anchor();
+    if (el?.classList.contains('blk')) el = el.firstElementChild;
+    const n = el ? lineNo.get(el) : undefined;
+    enter3d(n > 0 && scrollY > innerHeight / 2 ? { line: n } : {});
+  });
   toc.addEventListener('click', navClick);
 
   // Smooth scrolling for nav clicks. Gliding the whole way through hundreds of
@@ -574,9 +761,11 @@
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
     let rest = '';
+    const chunks = [];                                            // kept for the 3D book
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
+      chunks.push(value);
       const parts = (rest + value).split('\n');
       rest = parts.pop();                 // keep the unfinished last line for the next chunk
       // Insert at most ~500 lines at a time and let the browser draw a frame in between.
@@ -594,8 +783,12 @@
     closeBlock();
     book.appendChild(frag);
     status.textContent = '24 chapters, ' + lines.toLocaleString() + ' lines. It has come.';
-    if (location.hash) pin(reveal(document.getElementById(location.hash.slice(1))));
+    const lineHash = /^#L(\d+)$/.exec(location.hash), pageHash = /^#p(\d+)$/.exec(location.hash);
+    if (pageHash) enter3d({ page: +pageHash[1] - 1 });            // #p123: straight into the 3D book
+    else if (lineHash) pin(reveal(lineEls[Math.min(+lineHash[1], lineEls.length - 1)]));
+    else if (location.hash) pin(reveal(document.getElementById(location.hash.slice(1))));
     updateNav();
+    fullText = chunks.join('');
     document.dispatchEvent(new Event('book-loaded'));              // the splash's caption fades
     // The background pass starts once the splash is gone: in Safari a block can take up
     // ~90 ms to measure, which would make the spinning book stutter.
@@ -609,6 +802,397 @@
     status.appendChild(a);
   }
 })();
+  function init3d(text) {
+
+    // ---- Layout constants: the page grid -------------------------------------------------
+    const COLS = 48, LINES = 28;            // 48 cells × 28 lines of 14px/22px monospace
+    const MARK = /\p{M}/u, CLUSTER = /\P{M}\p{M}*/gu;
+    // What the font covers (see fonts/README.md); anything else is "foreign" and gets shrunk.
+    const covered = cp => cp <= 0x4FF || (cp >= 0x1E00 && cp <= 0x1EFF) || (cp >= 0x2000 && cp <= 0x206F) ||
+      (cp >= 0x20A0 && cp <= 0x20CF) || (cp >= 0x2100 && cp <= 0x214F) || (cp >= 0x2190 && cp <= 0x23FF) ||
+      (cp >= 0x2500 && cp <= 0x257F) || (cp >= 0x25A0 && cp <= 0x25FF) || cp === 0xFFFD;
+    const MARKS = /[\u0300-\u036f]/g;
+    const esc = s => s.replace(/[&<>]/g, c => c === '&' ? '&amp;' : c === '<' ? '&lt;' : '&gt;');
+
+    const book = document.getElementById('b3d');
+    const stacks = { l: book.querySelector('.stack.left'), r: book.querySelector('.stack.right') };
+
+    // ---- Load and paginate -----------------------------------------------------------------
+    // Monospace and zero-width marks make line breaking plain arithmetic: every cluster (a
+    // character and the marks on it) is one cell. No browser layout is needed.
+    const t0 = performance.now();
+    const pages = [];          // each page: { lines: [{ cls, clusters: [...] }], chapter, ch }
+    const chapters = [];       // { title, page }
+    let page = null, chapterTitle = '', chapterNo = 0;
+    const newPage = () => { page = { lines: [], chapter: chapterTitle, ch: chapterNo }; pages.push(page); };
+    pages.push({ title: true, lines: [], chapter: '', ch: 1 });   // page 1: the title page
+    let srcLine = -1;          // index of the current non-empty Markdown line: shared with the 2D reader
+    const put = (cls, clusters) => {
+      if (!page || page.lines.length >= LINES) newPage();
+      if (page.src === undefined) page.src = srcLine;   // the first source line on this page
+      page.lines.push({ cls, clusters });
+    };
+    const blank = () => { if (page && page.lines.length && page.lines.length < LINES) page.lines.push({ cls: '', clusters: [] }); };
+    const isSpace = c => c[0] === ' ';
+
+    function wrap(clusters, cols) {
+      const out = []; let line = [];
+      // Words with their trailing spaces.
+      const words = []; let w = [];
+      for (const c of clusters) {
+        if (isSpace(c)) { w.push(c); }
+        else { if (w.length && isSpace(w[w.length - 1])) { words.push(w); w = []; } w.push(c); }
+      }
+      if (w.length) words.push(w);
+      for (const word of words) {
+        const sp = word.findIndex(isSpace), core = sp < 0 ? word.length : sp;   // the word without its trailing spaces
+        if (line.length + core <= cols) { line.push(...word.slice(0, cols - line.length)); continue; }
+        if (line.length) { out.push(line); line = []; }
+        let rest = word;
+        while (rest.length > cols) { out.push(rest.slice(0, cols)); rest = rest.slice(cols); }
+        // A wrapped line doesn't start with the previous word's spaces.
+        line = rest.slice(0, cols);
+      }
+      if (line.length || !out.length) out.push(line);
+      return out;
+    }
+
+    for (const raw of text.split('\n')) {
+      if (!raw) continue;
+      srcLine++;
+      const m = /^(#{1,3}) (.*)$/.exec(raw);
+      if (m) {
+        const level = m[1].length, body = m[2], clean = body.replace(MARKS, '');
+        const n = level === 1 && /^Chapter (\d+)/.exec(clean);
+        if (n) {
+          chapterTitle = clean; chapterNo = +n[1];
+          newPage(); if (pages.length % 2 === 0) { page.lines.push({ cls: '', clusters: [] }); newPage(); }   // chapters start on a right-hand page
+          chapters.push({ title: clean, page: pages.length - 1 });
+          for (let i = 0; i < 5; i++) page.lines.push({ cls: '', clusters: [] });
+          for (const l of wrap(body.match(CLUSTER) || [], COLS)) put('h1', l);
+          blank(); blank();
+        } else {
+          blank();
+          if (page && page.lines.length > LINES - 3) newPage();          // no heading at the foot of a page
+          for (const l of wrap(body.match(CLUSTER) || [], COLS)) put('h' + level, l);
+        }
+        continue;
+      }
+      const clusters = raw.match(CLUSTER) || [];
+      const indent = isSpace(clusters[0] || ' ') ? [] : [' ', ' '];       // first-line indent for prose
+      for (const l of wrap(indent.concat(clusters), COLS)) put('', l);
+    }
+    const TOTAL = pages.length;
+    const paginateMs = Math.round(performance.now() - t0);
+
+    // ---- Rendering a page -------------------------------------------------------------------
+    function clusterHTML(c) {
+      const cp = c.codePointAt(0);
+      if (covered(cp)) return esc(c);
+      return '<span class="w">' + esc(c) + '</span>';
+    }
+    function pageEl(i, side) {
+      const el = document.createElement('div');
+      el.className = 'page ' + side;
+      const p = pages[i];
+      if (!p) return el;                                  // before the first or after the last page: a blank endpaper
+      if (p.title) {
+        el.classList.add('title');
+        el.innerHTML = '<div class="t">U̶̝͛̇ṉͧ̾́i͔c͓̯̺ͨo̖̠͎ͬ̑ͭd̗̗ͅe̶ͅ,ͯ Iͧͬt̷̝̜̮̋ͨͪ C̎ͣo̸͕͒̄m͎̘̠̀e̜͈ͮ͊̆s̃ͮ̀</div><div class="s">by Kim Slawson</div><div class="s">for NaNoGenMo 2026</div>';
+        return el;
+      }
+      let html = '';
+      for (const ln of p.lines) html += '<div class="ln ' + ln.cls + '">' + ln.clusters.map(clusterHTML).join('') + '</div>';
+      html += '<div class="head">' + (i === 0 ? '' : esc(side === 'l' ? 'Unicode, It Comes' : p.chapter)) + '</div>';
+      html += '<div class="foot">' + (i + 1) + '</div>';
+      el.innerHTML = html;
+      return el;
+    }
+
+    // ---- The spread ---------------------------------------------------------------------------
+    // Spread k shows pages 2k-1 (left) and 2k (right); spread 0 has only page 0 on the right.
+    let spread = 0, busy = false, here2d, active = false;
+    const maxSpread = Math.ceil(TOTAL / 2);
+    const leftOf = k => 2 * k - 1, rightOf = k => 2 * k;
+    let L = null, R = null;
+    // The book's total thickness matches the splash book (the cover's spine: 84pt on a 444pt
+    // panel, so 91px for a 480px page), split between the sides by your place in it.
+    const THICK = Math.round(480 * 84 / 444);
+    function stackDepth(k = spread) {
+      const read = Math.min(1, Math.max(0, rightOf(k) / TOTAL));
+      return { l: Math.max(1, Math.round(THICK * read)), r: Math.max(1, Math.round(THICK * (1 - read))) };
+    }
+    // Both sides meet at the spine at the thicker block's height, H. The thinner side's page
+    // slopes down from there to its own block at the outer edge (at most ~11°), and its block
+    // is a wedge. Pages are hinged at the spine; angles are in radians.
+    function geom(t) {
+      const H = Math.max(t.l, t.r);
+      return { H, l: -Math.atan((H - t.l) / 480), r: Math.atan((H - t.r) / 480) };
+    }
+    function place(el, side, t) {
+      const g = geom(t), a = g[side];
+      el.style.left = side === 'l' ? '0px' : '480px';
+      if (side === 'l') el.style.width = '481px';   // overlap the gutter by 1px so the board doesn't show through
+      el.style.transformOrigin = side === 'l' ? '100% 50%' : '0 50%';
+      el.style.transform = `translateZ(${g.H}px) rotateY(${a}rad) scaleX(${(1 / Math.cos(a)).toFixed(4)})`;
+    }
+    function shapeStacks(t) {
+      const H = Math.max(t.l, t.r);
+      for (const side of ['l', 'r']) {
+        const st = stacks[side], d = H - t[side];
+        st.style.setProperty('--t', t[side] + 'px');
+        st.style.setProperty('--H', H + 'px');
+        // Full height at the spine, the block's own height at the outer edge.
+        st.style.setProperty('--clip-b', side === 'r' ? `polygon(0 0, 100% ${d}px, 100% 100%, 0 100%)` : `polygon(0 ${d}px, 100% 0, 100% 100%, 0 100%)`);
+        st.style.setProperty('--clip-t', side === 'r' ? `polygon(0 0, 100% 0, 100% ${t[side]}px, 0 100%)` : `polygon(0 0, 100% 0, 100% 100%, 0 ${t[side]}px)`);
+      }
+    }
+    function show() {
+      const t = stackDepth();
+      shapeStacks(t);
+      L?.remove(); R?.remove();
+      L = pageEl(leftOf(spread), 'l'); R = pageEl(rightOf(spread), 'r');
+      place(L, 'l', t); place(R, 'r', t);
+      book.append(L, R);
+      const lp = leftOf(spread) + 1, rp = rightOf(spread) + 1;
+      document.getElementById('where3d').textContent = (lp < 1 ? `p. ${rp}` : rp > TOTAL ? `p. ${lp}` : `pp. ${lp}–${rp}`) + ` of ${TOTAL.toLocaleString()}`;
+      const ch = pages[Math.min(TOTAL - 1, Math.max(0, rightOf(spread)))].ch;
+      document.getElementById('chapters3d').value = String(Math.max(0, ch - 1));
+      // "2D" opens the scrolling reader at the chapter being read (the title page: the start).
+      // "2D" opens the reader at the first line on this spread (from the title page: the start).
+      let src;
+      for (let i = Math.max(1, leftOf(spread)); i < TOTAL && src === undefined; i++) src = pages[i].src;
+      here2d = spread > 0 ? src : undefined;          // where "2D" takes you
+    }
+
+    // Turning a leaf: it lifts off one side and swings over the spine, showing the next
+    // page on its back. The pages underneath are already the ones it will reveal.
+    async function turn(dir) {
+      if (busy) return;
+      const to = spread + dir;
+      if (to < 0 || to > maxSpread) return;
+      busy = true;
+      const t = stackDepth();
+      const leaf = document.createElement('div'); leaf.className = 'leaf';
+      const fwd = dir > 0;
+      const front = pageEl(fwd ? rightOf(spread) : leftOf(spread), fwd ? 'r' : 'l');
+      const back = pageEl(fwd ? leftOf(to) : rightOf(to), fwd ? 'l' : 'r');
+      back.classList.add('back');
+      leaf.append(front, back);
+      leaf.style.left = fwd ? '480px' : '0px';
+      leaf.style.transformOrigin = fwd ? '0 50%' : '100% 50%';
+      const nt = stackDepth(to), g0 = geom(t), g1 = geom(nt);
+      // Underneath: the page the leaf uncovers on its own side.
+      const under = pageEl(fwd ? rightOf(to) : leftOf(to), fwd ? 'r' : 'l');
+      place(under, fwd ? 'r' : 'l', nt);
+      (fwd ? R : L).replaceWith(under);
+      if (fwd) R = under; else L = under;
+      book.append(leaf);
+      // The leaf lifts off at its side's slope and lands at the other side's.
+      const a0 = fwd ? g0.r : g0.l, a1 = fwd ? -Math.PI + g1.l : Math.PI + g1.r;
+      await leaf.animate([
+        { transform: `translateZ(${g0.H + 1}px) rotateY(${a0}rad)` },
+        { transform: `translateZ(${Math.max(g0.H, g1.H) + 40}px) rotateY(${fwd ? -Math.PI / 2 : Math.PI / 2}rad)`, offset: 0.5 },
+        { transform: `translateZ(${g1.H + 1}px) rotateY(${a1}rad)` }
+      ], { duration: 700, easing: 'cubic-bezier(.45,.05,.3,1)' }).finished;
+      leaf.remove();
+      spread = to; busy = false;
+      show();
+    }
+    function goToPage(p) { spread = Math.max(0, Math.min(maxSpread, Math.ceil(p / 2))); show(); }
+
+    // Longer jumps riffle: a few blank leaves fly over in quick succession, more for longer
+    // distances (2 for a short hop, about 10 across the whole book), then the target spread.
+    async function riffle(p) {
+      const to = Math.max(0, Math.min(maxSpread, Math.ceil(p / 2)));
+      const n = Math.abs(to - spread);
+      if (!n || busy) return;
+      if (n === 1) return turn(to - spread);
+      busy = true;
+      const fwd = to > spread, from = stackDepth(), target = stackDepth(to);
+      const count = Math.min(12, Math.max(2, Math.round(2 + 3 * Math.log10(n))));
+      // Underneath, on the side the leaves leave from: the target spread's page.
+      const ui = fwd ? rightOf(to) : leftOf(to);
+      const under = pageEl(ui, fwd ? 'r' : 'l');
+      place(under, fwd ? 'r' : 'l', target);
+      const g0 = geom(from), g1 = geom(target);
+      (fwd ? R : L).replaceWith(under); if (fwd) R = under; else L = under;
+      const flights = [];
+      for (let i = 0; i < count; i++) {
+        // The first leaf carries the current page; the last one lands showing the target's.
+        const first = i === 0, last = i === count - 1;
+        const ghost = () => Object.assign(document.createElement('div'), { className: 'page ghost' });
+        const leaf = document.createElement('div'); leaf.className = 'leaf';
+        const front = first ? pageEl(fwd ? rightOf(spread) : leftOf(spread), fwd ? 'r' : 'l') : ghost();
+        const back = last ? pageEl(fwd ? leftOf(to) : rightOf(to), fwd ? 'l' : 'r') : ghost();
+        back.classList.add('back'); leaf.append(front, back);
+        leaf.style.left = fwd ? '480px' : '0px';
+        leaf.style.transformOrigin = fwd ? '0 50%' : '100% 50%';
+        const z0 = g0.H + 1 - i * 0.4, z1 = g1.H + 1 + i * 0.4;
+        const a0 = fwd ? g0.r : g0.l, a1 = fwd ? -Math.PI + g1.l : Math.PI + g1.r;
+        book.append(leaf);
+        flights.push(leaf.animate([
+          { transform: `translateZ(${z0}px) rotateY(${a0}rad)` },
+          { transform: `translateZ(${Math.max(z0, z1) + 50}px) rotateY(${fwd ? -Math.PI / 2 : Math.PI / 2}rad)`, offset: 0.5 },
+          { transform: `translateZ(${z1}px) rotateY(${a1}rad)` }
+        ], { duration: 520, delay: i * 55, easing: 'cubic-bezier(.45,.05,.3,1)', fill: 'both' }).finished.then(() => leaf));
+      }
+      for (const leaf of await Promise.all(flights)) leaf.remove();
+      spread = to; busy = false;
+      show();
+    }
+
+    // ---- Closing and opening the front cover ----------------------------------------------------
+    // On the title spread, the front endpaper is glued to the front cover: clicking it swings
+    // the cover (board and endpaper) over onto the page block, front up, and the closed book
+    // slides to the centre. Clicking the closed book opens it again.
+    let closed = false, coverLeaf = null;
+    async function closeBook() {
+      if (busy || closed || spread !== 0) return;
+      busy = true;
+      const g = geom(stackDepth(0));
+      coverLeaf = document.createElement('div'); coverLeaf.className = 'leaf cover-leaf';
+      const inside = pageEl(-1, 'l'), outside = document.createElement('div'); outside.className = 'outside';
+      coverLeaf.append(inside, outside);
+      coverLeaf.style.left = '0px'; coverLeaf.style.transformOrigin = '100% 50%';
+      book.append(coverLeaf);
+      L.style.visibility = 'hidden';
+      book.classList.add('closing');
+      await coverLeaf.animate([
+        { transform: `translateZ(${g.H}px) rotateY(${g.l}rad)` },
+        { transform: `translateZ(${g.H + 90}px) rotateY(${Math.PI / 2}rad)`, offset: 0.5 },
+        { transform: `translateZ(${g.H + 2}px) rotateY(${Math.PI}rad)` }
+      ], { duration: 950, easing: 'cubic-bezier(.45,.05,.3,1)', fill: 'forwards' }).finished;
+      book.classList.add('closed'); book.classList.remove('closing');
+      closed = true; busy = false;
+      document.getElementById('where3d').textContent = 'Cover';
+    }
+    async function openBook() {
+      if (busy || !closed) return;
+      busy = true;
+      const g = geom(stackDepth(0));
+      book.classList.add('closing'); book.classList.remove('closed');
+      await coverLeaf.animate([
+        { transform: `translateZ(${g.H + 2}px) rotateY(${Math.PI}rad)` },
+        { transform: `translateZ(${g.H + 90}px) rotateY(${Math.PI / 2}rad)`, offset: 0.5 },
+        { transform: `translateZ(${g.H}px) rotateY(${g.l}rad)` }
+      ], { duration: 950, easing: 'cubic-bezier(.45,.05,.3,1)', fill: 'forwards' }).finished;
+      book.classList.remove('closing');
+      coverLeaf.remove(); coverLeaf = null;
+      closed = false; busy = false;
+      show();
+    }
+    const back = () => (spread === 0 ? closeBook() : turn(-1));
+    const fwd = () => (closed ? openBook() : turn(1));
+
+    // ---- Holding an arrow key: a continuous riffle ------------------------------------------------
+    // The first press turns one page. While the key repeats, blank leaves fly over in quick
+    // succession and each one skips further (up to 24 pages). The real pages are drawn again
+    // only when the key is let go, so it stays smooth.
+    let held = 0, rapidOn = false;
+    const ghostPage = side => Object.assign(document.createElement('div'), { className: 'page ghost ' + side });
+    async function rapid(dir) {
+      if (rapidOn || closed) return;
+      rapidOn = true;
+      while (busy) await new Promise(r => setTimeout(r, 30));   // let a turn in progress land
+      busy = true;
+      const flights = [];
+      let step = 1;
+      while (held === dir) {
+        const to = Math.max(0, Math.min(maxSpread, spread + dir * step));
+        if (to === spread) break;
+        const g0 = geom(stackDepth()), g1 = geom(stackDepth(to)), f = dir > 0;
+        const leaf = document.createElement('div'); leaf.className = 'leaf';
+        const front = ghostPage(f ? 'r' : 'l'), backFace = ghostPage(f ? 'l' : 'r');
+        backFace.classList.add('back'); leaf.append(front, backFace);
+        leaf.style.left = f ? '480px' : '0px'; leaf.style.transformOrigin = f ? '0 50%' : '100% 50%';
+        book.append(leaf);
+        flights.push(leaf.animate([
+          { transform: `translateZ(${g0.H + 1}px) rotateY(${f ? g0.r : g0.l}rad)` },
+          { transform: `translateZ(${Math.max(g0.H, g1.H) + 45}px) rotateY(${f ? -Math.PI / 2 : Math.PI / 2}rad)`, offset: 0.5 },
+          { transform: `translateZ(${g1.H + 1}px) rotateY(${f ? -Math.PI + g1.l : Math.PI + g1.r}rad)` }
+        ], { duration: 420, easing: 'cubic-bezier(.45,.05,.3,1)' }).finished.then(() => leaf.remove()));
+        // Underneath: blank pages, and the stacks follow along.
+        spread = to;
+        const t = stackDepth();
+        shapeStacks(t);
+        const nl = ghostPage('l'), nr = ghostPage('r');
+        place(nl, 'l', t); place(nr, 'r', t);
+        L.replaceWith(nl); R.replaceWith(nr); L = nl; R = nr;
+        document.getElementById('where3d').textContent = `p. ${Math.min(TOTAL, rightOf(spread) + 1)} of ${TOTAL.toLocaleString()}`;
+        step = Math.min(24, step + 2);
+        await new Promise(r => setTimeout(r, 75));
+      }
+      await Promise.all(flights);
+      busy = false; rapidOn = false;
+      show();
+    }
+
+    // ---- Controls ------------------------------------------------------------------------------
+    const sel = document.getElementById('chapters3d');
+    chapters.forEach((c, i) => sel.add(new Option(c.title, i)));
+    sel.addEventListener('change', () => { riffle(chapters[+sel.value].page); sel.blur(); });
+    document.getElementById('prev3d').onclick = back;
+    document.getElementById('next3d').onclick = fwd;
+    const FWD = ['ArrowRight', 'PageDown', ' '], BACK = ['ArrowLeft', 'PageUp'];
+    addEventListener('keydown', e => {
+      if (!active || e.target === sel) return;
+      const dir = FWD.includes(e.key) ? 1 : BACK.includes(e.key) ? -1 : 0;
+      if (dir) {
+        e.preventDefault();
+        if (e.repeat) { held = dir; rapid(dir); }        // held down: riffle
+        else dir > 0 ? fwd() : back();
+      }
+      if (e.key === 'Home') riffle(0);
+      if (e.key === 'End') riffle(TOTAL - 1);
+    });
+    addEventListener('keyup', e => { if (FWD.includes(e.key) || BACK.includes(e.key)) held = 0; });
+    addEventListener('blur', () => { held = 0; });
+    // A page turns on a click, not on a drag: text can be selected without turning pages.
+    let down = null;
+    book.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY }; });
+    book.addEventListener('click', e => {
+      const moved = down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4;
+      if (moved || String(getSelection()).length) return;
+      if (closed) return openBook();
+      if (e.target.closest('.page.r')) turn(1); else if (e.target.closest('.page.l')) back();
+    });
+
+    // ---- Fit and tilt --------------------------------------------------------------------------
+    let rx = 28, ry = 0, tx = 28, ty = 0;
+    function fit() { book.style.setProperty('--s', Math.min(innerWidth * 0.94 / 990, (innerHeight - 70) * 0.92 / 760).toFixed(4)); }
+    addEventListener('resize', fit); fit();
+    addEventListener('pointermove', e => {
+      if (!active) return;
+      const dx = (e.clientX / innerWidth) * 2 - 1, dy = (e.clientY / innerHeight) * 2 - 1;
+      ty = dx * 10; tx = 28 - dy * 8;
+    }, { passive: true });
+    function tilt() {
+      if (!active) return;
+      rx += (tx - rx) * 0.06; ry += (ty - ry) * 0.06;
+      book.style.setProperty('--rx', rx.toFixed(2) + 'deg'); book.style.setProperty('--ry', ry.toFixed(2) + 'deg');
+      requestAnimationFrame(tilt);
+    }
+
+    // ---- Start: the API the reader uses to switch modes -------------------------------------
+    window.__flip = { TOTAL, chapters: chapters.length, pages, paginateMs, covered };
+    document.getElementById('bar3d').hidden = false;
+    document.getElementById('to2d').addEventListener('click', e => { e.preventDefault(); onLeave(here2d); });
+    let onLeave = () => {};
+    return {
+      // Show the book at the page containing Markdown line n (or a page index), or the title page.
+      open({ line, page: p } = {}, leave) {
+        onLeave = leave;
+        if (closed) { coverLeaf?.remove(); coverLeaf = null; closed = false; book.classList.remove('closed', 'closing'); }
+        let at = 0;
+        if (line !== undefined) pages.forEach((pg, i) => { if (pg.src !== undefined && pg.src <= line) at = i; });
+        else if (p !== undefined) at = Math.max(0, Math.min(TOTAL - 1, p));
+        active = true; fit(); goToPage(at); requestAnimationFrame(tilt);
+      },
+      close() { active = false; held = 0; },
+    };
+
+  }
 </script>
 <script>
 // Splash: a 3D book that follows the pointer and opens into the reader. It's only a
