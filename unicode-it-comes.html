@@ -150,8 +150,11 @@
   // without this the text jumps whenever a block above the viewport is laid out.
   function anchor() {
     let el = document.elementFromPoint(book.getBoundingClientRect().left + 8, 8);
-    while (el && !el.parentElement?.classList.contains('blk') && !el.classList?.contains('blk')) el = el.parentElement;
-    return el;                                   // a line, or a block if between lines
+    while (el && !el.parentElement?.classList.contains('blk')) el = el.parentElement;
+    if (el) return el;                           // the line at the top of the screen
+    // Between lines (e.g. the space above a chapter heading) the hit test passes through
+    // the blocks' padding, so use the block at the top of the screen instead.
+    return blocks.length && blocks[0].isConnected ? blocks[blockAt(8)] : null;
   }
   // Scrolls made here are remembered, so the "is the reader scrolling?" check can
   // ignore them, and sub-pixel remainders are carried over instead of being rounded
@@ -171,7 +174,6 @@
     }
   }
 
-  // Keep the blocks within about two screens of the viewport fully rendered.
   // Rendering around the viewport. Blocks within half a screen of it render at once;
   // the rest of a two-screen band is queued and rendered nearest-first in idle time, so
   // landing somewhere new (a scrollbar drag, a chapter link) never means laying out
@@ -407,21 +409,53 @@
     navQueued = true;
     requestAnimationFrame(() => { navQueued = false; updateNav(); });
   }, { passive: true });
-  float.addEventListener('click', e => {
-    const a = e.target.closest('a[href]');
+  // Nav and chapter-list clicks scroll without changing the URL. In Safari the first
+  // URL change after the book has loaded (a #hash link, location.hash, even a no-op
+  // history.replaceState) freezes the page for 5-7 s while Safari processes the whole
+  // document; the cost grows with the page, so on a 19 MB novel it's huge. Links into
+  // the book from outside (…/unicode-it-comes.html#chapter-12) still work: that URL is
+  // read once at load, while the page is still small.
+  function navClick(e) {
+    const a = e.target.closest('a[href^="#"]');
     if (!a) return;
     e.preventDefault();
     const id = a.getAttribute('href').slice(1);
     glide(id ? document.getElementById(id) : null);
-    history.replaceState(null, '', id ? '#' + id : location.pathname + location.search);
-  });
+  }
+  float.addEventListener('click', navClick);
+  toc.addEventListener('click', navClick);
 
   // Smooth scrolling for nav clicks. Gliding the whole way through hundreds of
   // thousands of pixels would render every block it passes, so for long trips it
   // jumps instantly to a screen and a half from the target, then glides the rest.
   // Readers who ask their system for reduced motion get the instant jump.
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  // While a block is skipped, Safari reports everything inside it at the block's top
+  // edge, 8em of padding above where it really is. Render the target's block first so
+  // its position is real.
+  function reveal(el) {
+    const b = el?.closest('.blk');
+    if (b && !b.classList.contains('warm')) { b.classList.add('warm'); measured.add(b); }
+    return el;
+  }
+  // A link into the book (…#chapter-12) lands before most of the book has been laid
+  // out, and Safari, which has no scroll anchoring, can move it as blocks above get
+  // their real heights. So the heading is held at the top of the screen, checked every
+  // frame before paint, until the reader scrolls or the background pass is done.
+  function pin(el) {
+    if (!el) return;
+    el.scrollIntoView();
+    ownScrollY = scrollY;                        // this jump isn't the reader scrolling
+    const since = performance.now();
+    (function hold() {
+      if (lastScroll > since || stats.done) return;
+      const off = Math.round(el.getBoundingClientRect().top);
+      if (off) { window.scrollBy(0, off); ownScrollY = scrollY; }
+      requestAnimationFrame(hold);
+    })();
+  }
   function glide(el) {
+    reveal(el);
     const targetY = () => el ? el.getBoundingClientRect().top + scrollY : 0;
     if (reduceMotion.matches) { scrollTo(0, targetY()); return; }
     const runUp = innerHeight * 1.5, dist = targetY() - scrollY;
@@ -448,7 +482,7 @@
     closeBlock();
     book.appendChild(frag);
     status.textContent = '24 chapters, ' + lines.toLocaleString() + ' lines. It has come.';
-    if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+    if (location.hash) pin(reveal(document.getElementById(location.hash.slice(1))));
     updateNav();
     if (!/[?&]nomeasure\b/.test(location.search)) measureAll();   // ?nomeasure: for testing
   } catch (err) {
