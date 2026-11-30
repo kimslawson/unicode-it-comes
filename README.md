@@ -88,6 +88,8 @@ to block initial page load and scrolling. Be patient as the setup phase
 can take a moment while the browser constructs a large scrolling region
 to contain the whole book.
 
+If you prefer to go full skeumorph, there's a paginated book mode too.
+
 ## How it works
 
 Read right to left, more or less:
